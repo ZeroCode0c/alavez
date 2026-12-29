@@ -11,10 +11,12 @@ servidor, sin streaming y sin cuentas: la sala mantiene a todos en el mismo foto
 incluso cuando vuestras copias son rips distintos a distintos fotogramas por segundo.
 
 > **Estado: temprano. Todavía no funciona de extremo a extremo.** El diseño está cerrado
-> ([filosofía](PHILOSOPHY.es.md), [coordinador](docs/coordinator.md)) y el motor de
-> alineación por audio se está portando desde el fork al que sustituye. No hay versión
-> publicada, ni binario, ni sala que funcione. Mira el changelog si quieres enterarte de
-> cuándo cambia eso.
+> ([filosofía](PHILOSOPHY.es.md), [coordinador](docs/coordinator.md)). Las decisiones del
+> coordinador —salas, membresía, playlist, reproducción, estado de alineación y elección de
+> líder— están escritas y probadas, igual que el correlador de audio portado del fork al que
+> sustituye. Falta todo lo que toca el mundo exterior: ni sockets, ni mpv, ni sala que abrir.
+> No hay versión publicada ni binario. Mira el changelog si quieres enterarte de cuándo cambia
+> eso.
 
 - **Tu archivo, tu reproductor.** Cada quien reproduce su copia desde su disco en mpv. La
   red lleva tiempo y unos kilobytes de huellas de audio; nunca vídeo.

@@ -101,6 +101,13 @@ is the wrong shape for them, and both go over HTTP on the same port:
 | `POST /track/{entry}` | ~1.1 MB for a two-hour film | the agent whose copy is that entry's content reference |
 | `GET /thumb/{id}` | the same JPEG | the room, to draw the playlist |
 
+One thing travels the other way that is worth naming, because it is the only part of the
+snapshot that describes a file rather than a timing: **each holder's path comes back down to
+every client**. It has to, or the room cannot show which copy each member matched, and a
+mismatch becomes mysterious instead of obvious. It also means a room tells everybody in it
+something about your filesystem, which is a deliberate trade and which
+[`SECURITY.md`](../SECURITY.md) states plainly.
+
 The feature track is what makes alignment possible without the coordinator ever opening a
 file (§3). It arrives once per entry, and until it does the entry is not `alignable`: members
 with a different copy wait as `NeedsAlignment` rather than failing.

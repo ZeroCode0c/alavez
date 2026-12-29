@@ -11,9 +11,12 @@ streaming, no accounts: the room keeps everyone's player on the same frame, even
 copies are different rips at different frame rates.
 
 > **Status: early. Nothing runs end to end yet.** The design is settled
-> ([philosophy](PHILOSOPHY.md), [coordinator](docs/coordinator.md)) and the audio-alignment
-> engine is being ported from the fork this replaces. There is no release, no binary and no
-> working room. Watch the changelog if you want to know when that changes.
+> ([philosophy](PHILOSOPHY.md), [coordinator](docs/coordinator.md)). The coordinator's
+> decisions — rooms, membership, the playlist, playback, alignment state, the election — are
+> written and tested, and so is the audio correlator ported from the fork this replaces. What
+> is missing is everything that touches the outside world: no sockets, no mpv, no room to
+> open. There is no release and no binary. Watch the changelog if you want to know when that
+> changes.
 
 - **Your file, your player.** Each person plays their own copy from their own disk in mpv.
   The network carries timing and a few kilobytes of audio fingerprints — never video.

@@ -98,9 +98,13 @@ There is nobody to close a room and nobody who has to stay awake to keep it open
 while anybody in it is still reachable, and is wiped — playlist and all — once nobody is.
 
 So restarting a room is everybody drifting off and somebody then making a new one. No owner
-decides it, no leader is needed for it, and no timeout policy has to be tuned. Leaving is a
-button and takes you off the list; being unreachable is not, and keeps your place for as long
-as the room lasts, so a power cut costs you nothing but the time you were away.
+decides it, no leader is needed for it, and nobody has to be trusted with the decision.
+
+Leaving is a button and takes you off the list; being unreachable is not, and keeps your place
+for as long as the room lasts, so a power cut costs you nothing but the time you were away. The
+difference matters at the end, too: a room whose last member **pressed leave** is over at once,
+because somebody said so, while one whose last member simply **went dark** is kept twenty
+minutes, because nobody did and the router may yet come back.
 
 A new room is genuinely new: last night's link does not open it, and last night's identity is
 not yours in it.

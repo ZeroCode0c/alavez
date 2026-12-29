@@ -354,20 +354,34 @@ anybody is still reachable and is wiped once nobody is, which makes restarting o
 everybody drifting off and somebody then making a new one. It depends on no particular person
 and on no leader, which is the point.
 
-Two details that fall out of it:
+**How the room lost its last reachable member is what decides how long it is kept**, and the two
+cases are not the same event at all:
 
-- **Everybody having left ends it at once.** They pressed a button; there is nothing to wait
-  for.
-- **Everybody having dropped out waits `SETTLE` (two minutes) first.** Wiping on the instant
-  the last connection drops would lose an evening's playlist to a router reboot, which takes
-  every member out simultaneously and is back inside a minute. One person coming back inside
-  that window saves the room for everybody, the other members included, because they were never
-  removed.
+| `Vacancy` | How | Kept for |
+| --- | --- | --- |
+| `Closed` | The last reachable member pressed leave | Nothing. It is over. |
+| `Abandoned` | The last reachable member went unreachable | `SETTLE`: twenty minutes |
 
-`Roster::abandoned_since` is derived rather than recorded: it is the moment the *last*
-reachable member became unreachable, which is the largest of everybody's. A room with nobody at
-all in it was emptied one deliberate leave at a time, so it has no such moment and does not
-wait.
+**Closed is immediate** because somebody said they were done. Nobody is coming back, and
+waiting would only leave a dead room holding a playlist.
+
+**Abandoned waits twenty minutes** because nobody said anything. A router reboot, a laptop that
+slept, a power cut on the street: all of them take every member out at the same instant, and
+all of them are over long before anybody has given up on the film. Twenty minutes is enough to
+go and fix the router. One person coming back inside that window saves the room for everybody,
+the other members included, because they were never removed.
+
+Note that `Closed` does not need the roster to be empty. Two members who dropped out five
+minutes ago are still listed when the third presses leave — and the room is over anyway,
+because the only person who could say anything said they were done.
+
+This is the one fact about a room that is recorded rather than derived, and it has to be: after
+the event the two cases look identical from the members' timestamps, so *how* it happened is
+recorded as it happens. `Vacancy` itself is still computed, and `Occupied` always wins, so a
+member arriving makes the record irrelevant rather than contradicting it.
+
+A room that was made and never joined counts as abandoned from the moment it was made, so a
+link nobody opened does not leave a room behind for ever.
 
 ### 8.5.2 Identity is scoped to its room
 

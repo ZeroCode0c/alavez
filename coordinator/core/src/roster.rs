@@ -23,18 +23,47 @@ use proto::ids::{AttachmentId, AttachmentKind, MemberId};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
-/// How long a fully abandoned room is kept before it is wiped.
+/// How long a room that was abandoned rather than left is kept before it is wiped.
 ///
 /// Wiping the moment the last connection drops would lose a whole evening's playlist to a
-/// router reboot, which takes everybody out at once and is back in under a minute. Two minutes
-/// is long enough to survive that and short enough that a room nobody comes back to does not
-/// linger.
-pub const SETTLE: Duration = Duration::from_secs(120);
+/// router reboot, a laptop that slept, or a power cut on the street — all of which take
+/// everybody out at once and are over long before anybody has given up on the film. Twenty
+/// minutes is enough to go and fix the router, and short enough that a room nobody comes back
+/// to does not linger.
+///
+/// It does not apply when the room was *closed*: see [`Vacancy`].
+pub const SETTLE: Duration = Duration::from_secs(1_200);
+
+/// The last time the room went from having somebody reachable to having nobody.
+#[derive(Debug, Clone, Copy)]
+struct Departure {
+    at: Instant,
+    /// Whether somebody pressed leave, as opposed to simply going unreachable.
+    deliberate: bool,
+}
+
+/// Why a room has nobody reachable in it, which is what decides how long it is kept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Vacancy {
+    /// Somebody is still reachable. The room is in use.
+    Occupied,
+    /// The last reachable member pressed leave. They said they were done, so the room is over
+    /// at once: there is nothing to wait for and nobody who meant to come back.
+    Closed,
+    /// The last reachable member went unreachable. Nobody said anything, so the room is kept
+    /// for [`SETTLE`] in case the lights come back on.
+    Abandoned {
+        /// When it happened.
+        since: Instant,
+    },
+}
 
 /// Everybody in one room.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Roster {
     members: BTreeMap<MemberId, Member>,
+    created: Instant,
+    last_departure: Option<Departure>,
 }
 
 /// What a `Hello` did.
@@ -49,10 +78,14 @@ pub enum Arrival {
 }
 
 impl Roster {
-    /// An empty room.
+    /// An empty room, just made.
     #[must_use]
-    pub fn new() -> Self {
-        Self::default()
+    pub fn new(now: Instant) -> Self {
+        Self {
+            members: BTreeMap::new(),
+            created: now,
+            last_departure: None,
+        }
     }
 
     /// Everybody, in a stable order.
@@ -119,21 +152,36 @@ impl Roster {
 
     /// Takes somebody off the list because they said so.
     ///
-    /// This is the only thing that removes a member. Closing a tab is not this.
-    pub fn leave(&mut self, id: &MemberId) -> Option<Member> {
-        self.members.remove(id)
+    /// This is the only thing that removes a member. Closing a tab is not this. If it leaves
+    /// nobody reachable, the room is *closed* rather than merely abandoned, and will be wiped
+    /// at once.
+    pub fn leave(&mut self, id: &MemberId, now: Instant) -> Option<Member> {
+        let gone = self.members.remove(id)?;
+        if !self.anybody_here() {
+            self.last_departure = Some(Departure {
+                at: now,
+                deliberate: true,
+            });
+        }
+        Some(gone)
     }
 
     /// Lets go of one connection wherever it belongs, and says whose it was and whether it was
     /// their last.
     pub fn detach(&mut self, at: AttachmentId, now: Instant) -> Option<(MemberId, bool)> {
-        for (id, member) in &mut self.members {
-            if member.attachments().owns(at) {
-                let last = member.detach(at, now);
-                return Some((id.clone(), last));
-            }
+        let who = self.owner_of(at)?.clone();
+        let last = self
+            .members
+            .get_mut(&who)
+            .is_some_and(|member| member.detach(at, now));
+
+        if last && !self.anybody_here() {
+            self.last_departure = Some(Departure {
+                at: now,
+                deliberate: false,
+            });
         }
-        None
+        Some((who, last))
     }
 
     /// Whose connection this is.
@@ -153,30 +201,39 @@ impl Roster {
             .any(|m| matches!(m.presence(), Presence::Here { .. }))
     }
 
-    /// When the room became fully abandoned, if it is.
+    /// Why the room has nobody reachable in it, if it has nobody.
     ///
-    /// Derived rather than recorded: it is the moment the *last* reachable member became
-    /// unreachable, which is the largest of everybody's. A room with nobody in it at all was
-    /// emptied on purpose, one leave at a time, so it has no such moment and does not wait.
+    /// The distinction cannot be read off the members' timestamps, because the two cases look
+    /// identical afterwards: what matters is *how* the room lost its last reachable member, so
+    /// that one fact is recorded as it happens. Everything else about the room's state stays
+    /// derived.
     #[must_use]
-    pub fn abandoned_since(&self) -> Option<Instant> {
-        if self.members.is_empty() || self.anybody_here() {
-            return None;
+    pub fn vacancy(&self) -> Vacancy {
+        if self.anybody_here() {
+            return Vacancy::Occupied;
         }
-        self.members.values().filter_map(Member::abandoned_since).max()
+        match self.last_departure {
+            Some(Departure { deliberate: true, .. }) => Vacancy::Closed,
+            Some(Departure { at, .. }) => Vacancy::Abandoned { since: at },
+            // Made and never joined: it has been waiting since it was made.
+            None => Vacancy::Abandoned {
+                since: self.created,
+            },
+        }
     }
 
     /// Whether the room should be wiped: the playlist, the roster and all.
     ///
-    /// Everybody having pressed leave ends it at once — they meant it. Everybody having
-    /// dropped out ends it after [`SETTLE`], so a router reboot does not cost an evening.
+    /// Closed at once, abandoned after `settle`. A room nobody ever joined is treated as
+    /// abandoned from the moment it was made, so a link that was never opened does not leave a
+    /// room behind for ever.
     #[must_use]
     pub fn should_wipe(&self, now: Instant, settle: Duration) -> bool {
-        if self.members.is_empty() {
-            return true;
+        match self.vacancy() {
+            Vacancy::Occupied => false,
+            Vacancy::Closed => true,
+            Vacancy::Abandoned { since } => now.duration_since(since) >= settle,
         }
-        self.abandoned_since()
-            .is_some_and(|since| now.duration_since(since) >= settle)
     }
 }
 
@@ -189,7 +246,7 @@ mod tests {
     }
 
     fn room_with(n: u32, now: Instant) -> Roster {
-        let mut roster = Roster::new();
+        let mut roster = Roster::new(now);
         for i in 1..=n {
             roster.arrive(
                 None,
@@ -291,6 +348,7 @@ mod tests {
         let much_later = now + Duration::from_secs(7_200);
 
         assert_eq!(roster.len(), 2, "two hours later they are still listed");
+        assert_eq!(roster.vacancy(), Vacancy::Occupied);
         assert!(!roster.should_wipe(much_later, SETTLE), "somebody is still here");
         assert!(roster.get(&id(1)).unwrap().abandoned_since().is_some());
     }
@@ -300,12 +358,53 @@ mod tests {
         let now = Instant::now();
         let mut roster = room_with(2, now);
 
-        roster.leave(&id(1));
-        roster.leave(&id(2));
+        roster.leave(&id(1), now);
+        roster.leave(&id(2), now);
 
         assert!(roster.is_empty());
+        assert_eq!(roster.vacancy(), Vacancy::Closed);
         assert!(roster.should_wipe(now, SETTLE), "they pressed the button, they meant it");
-        assert_eq!(roster.abandoned_since(), None, "nobody abandoned anything");
+    }
+
+    #[test]
+    fn the_last_one_leaving_closes_the_room_over_the_others_absence() {
+        // Two dropped out moments ago and are still listed; the third presses leave. The room
+        // is over at once even though it is not empty: the only person who could say anything
+        // said they were done.
+        let now = Instant::now();
+        let mut roster = room_with(3, now);
+        roster.detach(AttachmentId(1), now);
+        roster.detach(AttachmentId(2), now + Duration::from_secs(5));
+
+        roster.leave(&id(3), now + Duration::from_secs(10));
+
+        assert_eq!(roster.len(), 2, "the two who dropped out are still on the list");
+        assert_eq!(roster.vacancy(), Vacancy::Closed);
+        assert!(
+            roster.should_wipe(now + Duration::from_secs(10), SETTLE),
+            "no settling window: somebody closed it"
+        );
+    }
+
+    #[test]
+    fn somebody_leaving_while_others_watch_closes_nothing() {
+        let now = Instant::now();
+        let mut roster = room_with(3, now);
+
+        roster.leave(&id(1), now);
+
+        assert_eq!(roster.vacancy(), Vacancy::Occupied);
+        assert!(!roster.should_wipe(now + Duration::from_secs(100_000), SETTLE));
+    }
+
+    #[test]
+    fn a_room_nobody_ever_opened_does_not_linger() {
+        let now = Instant::now();
+        let roster = Roster::new(now);
+
+        assert!(matches!(roster.vacancy(), Vacancy::Abandoned { .. }));
+        assert!(!roster.should_wipe(now + Duration::from_secs(1_199), SETTLE));
+        assert!(roster.should_wipe(now + SETTLE, SETTLE));
     }
 
     #[test]
@@ -318,8 +417,12 @@ mod tests {
         roster.detach(AttachmentId(3), now + Duration::from_secs(2));
 
         let last_went = now + Duration::from_secs(2);
-        assert_eq!(roster.abandoned_since(), Some(last_went), "the moment the last one went");
-        assert!(!roster.should_wipe(last_went + Duration::from_secs(119), SETTLE));
+        assert_eq!(
+            roster.vacancy(),
+            Vacancy::Abandoned { since: last_went },
+            "the moment the last one went, not the first"
+        );
+        assert!(!roster.should_wipe(last_went + Duration::from_secs(1_199), SETTLE));
         assert!(roster.should_wipe(last_went + SETTLE, SETTLE));
     }
 
@@ -347,7 +450,7 @@ mod tests {
         }
 
         assert_eq!(roster.len(), 3, "the same three people");
-        assert_eq!(roster.abandoned_since(), None, "the room is alive again");
+        assert_eq!(roster.vacancy(), Vacancy::Occupied, "the room is alive again");
         assert!(!roster.should_wipe(back + Duration::from_secs(3_600), SETTLE));
     }
 
@@ -391,7 +494,7 @@ mod tests {
         roster.detach(AttachmentId(2), now);
         assert_eq!(roster.len(), 2, "a day of being unreachable removes nobody");
 
-        roster.leave(&id(1));
+        roster.leave(&id(1), now);
         assert_eq!(roster.len(), 1);
 
         // And the room still ends on its own terms rather than by collecting members.

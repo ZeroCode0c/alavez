@@ -103,9 +103,13 @@ Dura mientras quede alguien localizable dentro, y se limpia —playlist incluida
 queda nadie.
 
 Así que reiniciar una sala es que todos se vayan yendo y que alguien haga una nueva. No lo
-decide un dueño, no hace falta un líder para ello, y no hay política de caducidad que ajustar.
+decide un dueño, no hace falta un líder para ello, y no hay que confiarle la decisión a nadie.
+
 Irse es un botón y te quita de la lista; estar ilocalizable no lo es, y te guarda el sitio
-mientras la sala dure, así que un apagón no te cuesta más que el rato que estuviste fuera.
+mientras la sala dure, así que un apagón no te cuesta más que el rato que estuviste fuera. La
+diferencia también importa al final: una sala cuyo último miembro **pulsó salir** termina en el
+acto, porque alguien lo dijo, mientras que una cuyo último miembro simplemente **se apagó** se
+guarda veinte minutos, porque nadie dijo nada y el router aún puede volver.
 
 Una sala nueva es nueva de verdad: el enlace de anoche no la abre, y la identidad de anoche no
 es la tuya en ella.

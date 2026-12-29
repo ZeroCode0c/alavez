@@ -25,7 +25,7 @@ pub mod score;
 pub mod source;
 
 pub use member::{Attachments, Member, Presence};
-pub use roster::{Arrival, Roster, SETTLE};
+pub use roster::{Arrival, Roster, Vacancy, SETTLE};
 pub use proto::Epoch;
 pub use score::{score, tolerance_ms};
 pub use source::{IncompatibleReason, SourceState};

@@ -14,4 +14,5 @@ path = "src/lib.rs"
 
 [dependencies]
 proto = { package = "alavez-proto", path = "../proto" }
-spfp1 = { package = "alavez-spfp1", path = "../spfp1" }
+# spfp1 arrives with the code that correlates: the room hands samples to a blocking
+# task, it does not correlate on its own thread.

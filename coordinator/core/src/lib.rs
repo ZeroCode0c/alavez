@@ -19,11 +19,13 @@
 //!
 //! See sections 5 and 8 of `docs/coordinator.md`.
 
+pub mod election;
 pub mod member;
 pub mod roster;
 pub mod score;
 pub mod source;
 
+pub use election::{Candidate, Election, LeaderChange, Playing};
 pub use member::{Attachments, Member, Presence};
 pub use roster::{Arrival, Roster, Vacancy, SETTLE};
 pub use proto::Epoch;

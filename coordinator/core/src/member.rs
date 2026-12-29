@@ -11,7 +11,7 @@
 use proto::ids::{AttachmentId, AttachmentKind, MemberId};
 use proto::room::Presence as WirePresence;
 use proto::Metrics;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 /// Whether a member is attached, and since when.
 ///
@@ -211,6 +211,7 @@ impl Member {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
 
     fn member(now: Instant) -> Member {
         Member::new(

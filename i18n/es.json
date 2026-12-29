@@ -1,0 +1,42 @@
+{
+  "_meta": {
+    "name": "Español",
+    "code": "es"
+  },
+  "room.members": {
+    "one": "{count} en la sala",
+    "other": "{count} en la sala"
+  },
+  "room.invite.copy": "copiar",
+  "room.name.edit": "editar",
+  "playlist.title": "Playlist",
+  "playlist.reorder.hint": "arrastra para reordenar",
+  "playlist.add": "Añadir vídeos — abre el diálogo de tu máquina",
+  "playlist.playing": "en curso",
+  "playlist.watch": "Ver",
+  "availability.everyone": "Todos ({count})",
+  "availability.some": "{have} de {total}",
+  "availability.onlyYou": "Sólo tú",
+  "availability.missingYou": "A ti te falta",
+  "availability.sameCopy": "misma copia",
+  "availability.toAlign": {
+    "one": "{count} por alinear",
+    "other": "{count} por alinear"
+  },
+  "availability.missing": "{names} no la tienen",
+  "now.playing": "EN CURSO",
+  "now.reference": "{name} marca el tiempo",
+  "now.driftAhead": "vas {ms} ms por delante",
+  "now.driftBehind": "vas {ms} ms por detrás",
+  "now.mpv": "mpv reproduciendo",
+  "now.pause": "Pausar para todos",
+  "member.you": "{name} · tú",
+  "member.synced": "sincronizado",
+  "member.reference": "marca el tiempo",
+  "member.aligning": "alineando su copia",
+  "member.onBattery": "con batería",
+  "member.sittingOut": "se salta ésta",
+  "chat.title": "Chat",
+  "chat.placeholder": "Escribe…",
+  "chat.label": "Escribe un mensaje"
+}

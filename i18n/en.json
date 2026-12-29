@@ -1,0 +1,42 @@
+{
+  "_meta": {
+    "name": "English",
+    "code": "en"
+  },
+  "room.members": {
+    "one": "{count} in the room",
+    "other": "{count} in the room"
+  },
+  "room.invite.copy": "copy",
+  "room.name.edit": "edit",
+  "playlist.title": "Playlist",
+  "playlist.reorder.hint": "drag to reorder",
+  "playlist.add": "Add videos — opens your machine's file dialog",
+  "playlist.playing": "playing",
+  "playlist.watch": "Watch",
+  "availability.everyone": "Everyone ({count})",
+  "availability.some": "{have} of {total}",
+  "availability.onlyYou": "Only you",
+  "availability.missingYou": "You do not have it",
+  "availability.sameCopy": "same copy",
+  "availability.toAlign": {
+    "one": "{count} to align",
+    "other": "{count} to align"
+  },
+  "availability.missing": "{names} do not have it",
+  "now.playing": "PLAYING",
+  "now.reference": "{name} keeps the time",
+  "now.driftAhead": "you are {ms} ms ahead",
+  "now.driftBehind": "you are {ms} ms behind",
+  "now.mpv": "mpv is playing",
+  "now.pause": "Pause for everybody",
+  "member.you": "{name} · you",
+  "member.synced": "in sync",
+  "member.reference": "keeps the time",
+  "member.aligning": "aligning their copy",
+  "member.onBattery": "on battery",
+  "member.sittingOut": "sitting this one out",
+  "chat.title": "Chat",
+  "chat.placeholder": "Write…",
+  "chat.label": "Write a message"
+}

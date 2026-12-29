@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  coordinator:
+    name: coordinator
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy
+          rustup default stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: coordinator
+
+      - name: Format
+        run: cd coordinator && cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cd coordinator && cargo clippy --all-targets -- -D warnings
+
+      - name: Test
+        run: cd coordinator && cargo test --all-targets

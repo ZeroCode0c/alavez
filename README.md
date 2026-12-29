@@ -1,0 +1,79 @@
+# alavez
+
+**English** · [Español](README.es.md)
+
+[![CI](https://github.com/ZeroCode0c/alavez/actions/workflows/ci.yml/badge.svg)](https://github.com/ZeroCode0c/alavez/actions/workflows/ci.yml)
+[![Rust](https://img.shields.io/badge/rust-1.85%2B-b7410e)](https://www.rust-lang.org)
+[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+**Watch a film together when everybody already has their own copy.** No server library, no
+streaming, no accounts: the room keeps everyone's player on the same frame, even when your
+copies are different rips at different frame rates.
+
+> **Status: early. Nothing runs end to end yet.** The design is settled
+> ([philosophy](PHILOSOPHY.md), [coordinator](docs/coordinator.md)) and the audio-alignment
+> engine is being ported from the fork this replaces. There is no release, no binary and no
+> working room. Watch the changelog if you want to know when that changes.
+
+- **Your file, your player.** Each person plays their own copy from their own disk in mpv.
+  The network carries timing and a few kilobytes of audio fingerprints — never video.
+- **Different copies still line up.** Two rips of the same film are matched by correlating
+  their audio, which recovers both the offset and the frame-rate scale between them.
+- **No bureaucracy.** A room is a link. No accounts, no owner, no permissions: anybody in
+  the room can add, reorder, remove, play and invite. [Read what that costs](PHILOSOPHY.md#zero-bureaucracy-and-what-it-costs).
+- **Nothing to fill in.** The only text field is the chat. Titles, durations, hashes,
+  thumbnails, paths and alignment are all deduced from the files you pick.
+- **Nobody blocks anybody.** A playlist plays whether or not everyone has everything in it.
+
+## How it fits together
+
+Three pieces in one repository, released together:
+
+| Piece | What it does | Language |
+| --- | --- | --- |
+| [`coordinator/`](coordinator) | Holds the rooms, elects whose clock the room follows, correlates audio into offsets, fans out over WebSocket. Never opens a media file. | Rust |
+| [`agent/`](agent) | Runs on each machine: knows the files and their paths, hashes them, extracts the fingerprints and the thumbnail, launches mpv and obeys the room. | TypeScript |
+| [`web/`](web) | The room: playlist, availability, chat, invitations. Served by the coordinator. Not a player. | — |
+
+## Install
+
+Not yet. There is nothing to install.
+
+## Development
+
+```sh
+make check      # everything the CI runs
+make test       # tests only
+make fmt        # format
+```
+
+The coordinator is a Cargo workspace:
+
+```sh
+cd coordinator
+cargo test -p spfp1        # the audio features and the correlator
+cargo clippy --all-targets
+```
+
+`docs/coordinator.md` is the design the code follows: actor-per-room, illegal states made
+unrepresentable, and a list of which pieces are ported from the fork and which are dropped.
+Read it before changing the state machine. [`CONTRIBUTING.md`](CONTRIBUTING.md) covers the
+rest.
+
+## Languages
+
+English and Spanish, from the start. The chat and the room are translated through flat JSON
+catalogues in `i18n/`; machine-facing output (the wire protocol, logs) stays in English.
+Adding a language is a new `<code>.json` with the same keys — see
+[`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+## Security
+
+The coordinator opens a port and the agent launches a player and holds room tokens, so
+read [`SECURITY.md`](SECURITY.md) before exposing a room beyond your own network. The short
+version: **a room token is the whole of membership, and the room does not protect you from
+the people you invite.** That is the design, not a gap in it.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

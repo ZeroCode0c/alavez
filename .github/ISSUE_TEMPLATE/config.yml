@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security issue
+    url: https://github.com/ZeroCode0c/alavez/security/advisories/new
+    about: Report it privately, never as a public issue.
+  - name: Philosophy and scope
+    url: https://github.com/ZeroCode0c/alavez/blob/main/PHILOSOPHY.md
+    about: Read this before asking for streaming, accounts or a library.

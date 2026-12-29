@@ -1,0 +1,22 @@
+name: Feature request
+description: Something it should do and does not.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you were trying to do when you wanted this. Not the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you have in mind
+  - type: checkboxes
+    id: philosophy
+    attributes:
+      label: Scope
+      options:
+        - label: I have read PHILOSOPHY.md and this does not ask for streaming, accounts, a library or a form.
+          required: true

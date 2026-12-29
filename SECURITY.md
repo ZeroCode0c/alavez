@@ -1,0 +1,39 @@
+# Security
+
+## The model, stated plainly
+
+`alavez` has no accounts and no permissions. **A room token is the whole of membership**: if
+you hold the link, you are in the room, and everybody in a room can do everything — add,
+reorder, remove, play, pause and invite. This is the design, described in
+[PHILOSOPHY.md](PHILOSOPHY.md#zero-bureaucracy-and-what-it-costs), not a gap in it.
+
+What follows from that:
+
+- **Treat a room link like a password.** Anybody it reaches is a member. There is no way to
+  demote, ban or audit them.
+- **The room does not protect you from the people in it.** Somebody you invited can empty
+  the playlist or pause everybody.
+- **Paths are shared on purpose.** Members see the path of the file each other member
+  matched, so a room reveals something about your filesystem layout to everyone in it.
+- **Run it on a network you trust**, or behind a reverse proxy that terminates TLS. A room
+  on a public address with a guessable link is a room anybody can join.
+
+If what is being shown would be damaged by a stranger holding the link, `alavez` is the
+wrong tool.
+
+## What the pieces touch
+
+- The **coordinator** opens one TCP port, holds room state in memory and runs no media
+  tooling. It never opens, reads or serves a media file.
+- The **agent** reads the files you point it at, runs `ffmpeg` on them to extract audio
+  fingerprints and a thumbnail, launches `mpv`, and stores its room tokens under
+  `$XDG_CONFIG_HOME/alavez/` with mode `600`.
+
+## Reporting a vulnerability
+
+Open a [private security advisory](https://github.com/ZeroCode0c/alavez/security/advisories/new).
+Please do not open a public issue for anything that lets somebody outside a room read its
+state, act in it, or reach a member's filesystem beyond the paths that room already shares.
+
+Expect a reply within a few days. There is no release yet, so for now a fix means a commit
+on `main`.

@@ -1,0 +1,13 @@
+[package]
+name = "alavez-spfp1"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+name = "spfp1"
+path = "src/lib.rs"

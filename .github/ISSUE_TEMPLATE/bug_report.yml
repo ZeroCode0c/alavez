@@ -1,0 +1,34 @@
+name: Bug report
+description: Something behaves differently from what the docs say.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what you got.
+    validations:
+      required: true
+  - type: textarea
+    id: media
+    attributes:
+      label: The files involved
+      description: >
+        Container, video and audio codecs, frame rate and duration of each copy —
+        `ffprobe` output is ideal. Never paste a path or a filename you would rather
+        not publish.
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: OS, mpv version and ffmpeg version
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      render: shell

@@ -1,0 +1,17 @@
+[package]
+name = "alavez-server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "alavez"
+path = "src/main.rs"
+
+[dependencies]
+core_room = { package = "alavez-core", path = "../core" }
+proto = { package = "alavez-proto", path = "../proto" }

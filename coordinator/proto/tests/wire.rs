@@ -1,0 +1,224 @@
+//! The wire format, pinned.
+//!
+//! These tests exist because the protocol is the one thing three programs in two languages
+//! have to agree on, and a tag that quietly changes spelling is a bug nobody sees until a
+//! room will not open. They assert the exact JSON, not merely that it round-trips.
+
+use proto::frames::{Command, NewEntry, Rejection, SourceDeclaration};
+use proto::ids::{AttachmentKind, Epoch, WireTime};
+use proto::room::{
+    ChatLine, EntryInfo, Holder, Holding, LeaderInfo, MemberInfo, Playback, Presence, RoomSnapshot,
+};
+use proto::{
+    ClientFrame, ContentTicks, LeaderChangeReason, LocalTicks, MemberId, ServerFrame, SourceMap,
+};
+use serde_json::{json, Value};
+
+fn to_value<T: serde::Serialize>(v: &T) -> Value {
+    serde_json::to_value(v).expect("serialises")
+}
+
+#[test]
+fn hello_is_tagged_and_carries_an_unknown_member_as_null() {
+    let frame = ClientFrame::Hello {
+        room: "r-4k7m2".to_string().into(),
+        member: None,
+        kind: AttachmentKind::Agent,
+        name: Some("Marco".to_string()),
+    };
+
+    assert_eq!(
+        to_value(&frame),
+        json!({
+            "Type": "Hello",
+            "Data": { "Room": "r-4k7m2", "Member": null, "Kind": "Agent", "Name": "Marco" }
+        })
+    );
+}
+
+#[test]
+fn a_command_keeps_its_own_tag_inside_the_frame() {
+    let frame = ServerFrame::Act(Command::Sync {
+        entry: "e3".to_string().into(),
+        position: ContentTicks(494_000_000),
+        at: WireTime(1_767_000_000_000),
+    });
+
+    assert_eq!(
+        to_value(&frame),
+        json!({
+            "Type": "Act",
+            "Data": {
+                "Command": "Sync",
+                "Entry": "e3",
+                "Position": 494_000_000_i64,
+                "At": 1_767_000_000_000_i64
+            }
+        })
+    );
+}
+
+#[test]
+fn every_frame_round_trips() {
+    let frames = vec![
+        ClientFrame::Leave,
+        ClientFrame::Pong,
+        ClientFrame::Resync,
+        ClientFrame::TimeRequest {
+            sent: WireTime(1_767_000_000_000),
+        },
+        ClientFrame::SetName {
+            name: "Lucía".to_string(),
+        },
+        ClientFrame::AddEntries {
+            entries: vec![NewEntry {
+                title: "Akira".to_string(),
+                duration: ContentTicks(74_520_000_000),
+                quick_hash: "e19d5212c9812cd6".to_string(),
+                path: "/home/someone/cine/Akira.mkv".to_string(),
+                thumbnail: Some("t-9".to_string().into()),
+            }],
+        },
+        ClientFrame::MoveEntry {
+            entry: "e1".to_string().into(),
+            to: 0,
+        },
+        ClientFrame::Play {
+            entry: "e1".to_string().into(),
+            from: None,
+        },
+        ClientFrame::Pause,
+        ClientFrame::Resume,
+        ClientFrame::Seek {
+            position: ContentTicks(600_000_000),
+        },
+        ClientFrame::Declare(SourceDeclaration {
+            entry: "e1".to_string().into(),
+            quick_hash: "080f0a0f16111b82".to_string(),
+            duration: LocalTicks(14_720_000_000),
+            path: "/home/someone/series/e01.mkv".to_string(),
+        }),
+        ClientFrame::AlignmentSample {
+            entry: "e1".to_string().into(),
+            local_start: LocalTicks(1_500_000_000),
+            features: vec![0.0, 0.063_031, -0.068_184],
+        },
+        ClientFrame::SetManualOffset {
+            entry: "e1".to_string().into(),
+            offset: ContentTicks(-32_500_000),
+        },
+        ClientFrame::Heartbeat {
+            epoch: Epoch(7),
+            entry: "e1".to_string().into(),
+            position: ContentTicks(494_000_000),
+            is_playing: true,
+            at: WireTime(1_767_000_000_000),
+        },
+        ClientFrame::Say {
+            text: "me salto ésta".to_string(),
+        },
+    ];
+
+    for frame in frames {
+        let json = serde_json::to_string(&frame).expect("serialises");
+        let back: ClientFrame = serde_json::from_str(&json).expect("deserialises");
+        assert_eq!(back, frame, "round trip of {json}");
+    }
+}
+
+#[test]
+fn a_snapshot_round_trips_whole() {
+    let me = MemberId("m-1".to_string());
+    let snapshot = RoomSnapshot {
+        room: "r-4k7m2".to_string().into(),
+        members: vec![MemberInfo {
+            id: me.clone(),
+            name: "Marco".to_string(),
+            presence: Presence::Away,
+            has_agent: false,
+            score: 118.5,
+            rtt_ms: 28.0,
+            tolerance_ms: 213.0,
+            buffering: false,
+            on_battery: true,
+        }],
+        entries: vec!["e1".to_string().into()],
+        details: vec![EntryInfo {
+            id: "e1".to_string().into(),
+            title: "Code Geass S01E01".to_string(),
+            duration: ContentTicks(14_720_000_000),
+            quick_hash: "e59c5111c783a536".to_string(),
+            thumbnail: None,
+            added_by: me.clone(),
+            alignable: true,
+            holders: vec![Holder {
+                member: me.clone(),
+                holding: Holding::Aligned,
+                map: Some(SourceMap {
+                    scale: 25.0 / 23.976,
+                    offset: ContentTicks(-32_500_000),
+                }),
+            }],
+        }],
+        leader: Some(LeaderInfo {
+            member: me.clone(),
+            epoch: Epoch(7),
+            reason: LeaderChangeReason::BetterCandidate,
+            since: WireTime(1_767_000_000_000),
+        }),
+        playback: Playback::Playing {
+            entry: "e1".to_string().into(),
+            position: ContentTicks(494_000_000),
+            at: WireTime(1_767_000_000_000),
+        },
+        chat: vec![ChatLine {
+            from: None,
+            text: "room.memberAway".to_string(),
+            at: WireTime(1_767_000_000_000),
+        }],
+        now: WireTime(1_767_000_000_001),
+    };
+
+    let json = serde_json::to_string(&snapshot).expect("serialises");
+    let back: RoomSnapshot = serde_json::from_str(&json).expect("deserialises");
+    assert_eq!(back, snapshot);
+}
+
+#[test]
+fn presence_and_holding_keep_their_spelling() {
+    assert_eq!(to_value(&Presence::Away), json!("Away"));
+    assert_eq!(to_value(&Holding::NeedsAlignment), json!("NeedsAlignment"));
+    assert_eq!(to_value(&Rejection::Superseded), json!("Superseded"));
+    assert_eq!(
+        to_value(&LeaderChangeReason::HeartbeatTimeout),
+        json!("heartbeat-timeout")
+    );
+}
+
+#[test]
+fn an_idle_room_says_so_without_an_entry() {
+    assert_eq!(to_value(&Playback::Idle), json!({ "State": "Idle" }));
+}
+
+#[test]
+fn there_is_no_rejection_for_being_forbidden() {
+    // Nobody owns a room, so nothing anybody asks for is refused on authority. If a variant
+    // for that ever appears, PHILOSOPHY.md has been contradicted and this test should be the
+    // first thing that argues back.
+    let every = [
+        Rejection::UnknownRoom,
+        Rejection::UnknownEntry,
+        Rejection::UnknownMember,
+        Rejection::Superseded,
+        Rejection::StaleEpoch,
+        Rejection::TooFast,
+    ];
+    for reason in every {
+        let spelling = to_value(&reason).to_string();
+        assert!(
+            !spelling.to_lowercase().contains("forbidden")
+                && !spelling.to_lowercase().contains("denied"),
+            "{spelling} implies an authority this project does not have"
+        );
+    }
+}

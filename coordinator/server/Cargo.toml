@@ -12,6 +12,4 @@ workspace = true
 name = "alavez"
 path = "src/main.rs"
 
-[dependencies]
-core_room = { package = "alavez-core", path = "../core" }
-proto = { package = "alavez-proto", path = "../proto" }
+# The dependencies arrive with the code that uses them; an unused one is only noise.

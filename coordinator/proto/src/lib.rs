@@ -11,6 +11,19 @@
 //! **Messages are a tagged union.** `serde` is told the tag, so adding a variant breaks every
 //! `match` that does not handle it, instead of becoming a silent no-op.
 
+pub mod frames;
+pub mod ids;
+pub mod room;
+
+pub use frames::{ClientFrame, Command, Metrics, NewEntry, Rejection, ServerFrame, SourceDeclaration};
+pub use ids::{
+    AttachmentId, AttachmentKind, EntryId, Epoch, MemberId, RoomId, RoomToken, ThumbnailId,
+    WireTime,
+};
+pub use room::{
+    ChatLine, EntryInfo, Holder, Holding, LeaderInfo, MemberInfo, Playback, Presence, RoomSnapshot,
+};
+
 use serde::{Deserialize, Serialize};
 
 /// A duration or position in ticks: 10 000 ticks is one millisecond.
@@ -73,16 +86,6 @@ pub enum LeaderChangeReason {
     Stalled,
     /// Somebody else has been clearly steadier for long enough.
     BetterCandidate,
-}
-
-/// What kind of player a member is running. It feeds the score, nothing else.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "PascalCase")]
-pub enum ClientKind {
-    /// The mpv agent.
-    Mpv,
-    /// Anything else that speaks the protocol.
-    Other,
 }
 
 #[cfg(test)]

@@ -21,10 +21,6 @@ dependencies = [
 [[package]]
 name = "alavez-server"
 version = "0.1.0"
-dependencies = [
- "alavez-core",
- "alavez-proto",
-]
 
 [[package]]
 name = "alavez-spfp1"

@@ -8,6 +8,8 @@
 //! The types here exist to make the mistakes of the fork this replaces unrepresentable
 //! rather than merely unlikely: see `docs/coordinator.md`, section 5.
 
+pub use proto::Epoch;
+
 use proto::SourceMap;
 use std::time::Instant;
 
@@ -88,9 +90,6 @@ impl SourceState {
     }
 }
 
-/// Which election a leader was chosen in. A heartbeat from an older one is ignored.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Epoch(pub u64);
 
 #[cfg(test)]
 mod tests {

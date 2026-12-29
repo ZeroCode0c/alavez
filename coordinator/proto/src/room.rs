@@ -1,0 +1,186 @@
+//! What a room looks like from outside: the snapshot a client gets on `Hello`, and the
+//! pieces it is made of.
+//!
+//! The snapshot is the same for everybody in the room. Nothing in it is rendered per
+//! recipient, which is what keeps fan-out to a single serialisation: a client works out what
+//! concerns it — whether *it* holds an entry, whether *it* keeps the time — by comparing
+//! against its own [`MemberId`].
+
+use crate::ids::{EntryId, Epoch, MemberId, RoomId, ThumbnailId, WireTime};
+use crate::{ContentTicks, LeaderChangeReason, SourceMap};
+use serde::{Deserialize, Serialize};
+
+/// Whether a member is attached to the room at all.
+///
+/// This answers "is the person there", never "can they play this". Those are different
+/// questions and conflating them is what makes a room confusing — somebody with mpv closed is
+/// present, not disconnected.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub enum Presence {
+    /// At least one of their connections is live.
+    Here,
+    /// None is, and the grace window has not run out: they are expected back.
+    Away,
+}
+
+/// How a member stands with respect to one entry, as the room tells it.
+///
+/// This is the wire form of the coordinator's internal state machine, flattened to what
+/// anybody else needs to know.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub enum Holding {
+    /// They have the same file as the entry's content reference: nothing to align.
+    Exact,
+    /// They have a different copy; the audio has not been correlated yet.
+    NeedsAlignment,
+    /// A correlation is running for them.
+    Aligning,
+    /// Their copy has been correlated and maps onto the content timeline.
+    Aligned,
+}
+
+/// One member of a room.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct MemberInfo {
+    /// Who they are.
+    pub id: MemberId,
+    /// What they call themselves. They chose it; it means nothing and proves nothing.
+    pub name: String,
+    /// Whether they are attached.
+    pub presence: Presence,
+    /// Whether their agent is attached, which is what decides if they can play anything.
+    pub has_agent: bool,
+    /// Their score for keeping the time; shown so an election is not mysterious.
+    pub score: f64,
+    /// Their round trip to the coordinator, in milliseconds.
+    pub rtt_ms: f64,
+    /// How far they may drift before the room corrects them, in milliseconds.
+    pub tolerance_ms: f64,
+    /// Whether they are filling their buffer right now.
+    pub buffering: bool,
+    /// Whether they are on battery, which costs them a little in the score.
+    pub on_battery: bool,
+}
+
+/// One playlist entry.
+///
+/// Availability is given as the raw facts — who holds it and how — rather than as a colour.
+/// The room decides what to paint: red when the member reading this is not among the
+/// holders, yellow when somebody else is not, green when everybody is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct EntryInfo {
+    /// Which entry.
+    pub id: EntryId,
+    /// What it is called. Derived from the file by whoever added it, never typed.
+    pub title: String,
+    /// How long the content reference's copy runs.
+    pub duration: ContentTicks,
+    /// The quick hash of the content reference's copy, 16 lowercase hex characters.
+    pub quick_hash: String,
+    /// Its representative frame, if one was extracted.
+    pub thumbnail: Option<ThumbnailId>,
+    /// Who added it. Their copy is the timeline everybody else maps onto.
+    pub added_by: MemberId,
+    /// Whether the coordinator has the feature track needed to align anybody against it.
+    pub alignable: bool,
+    /// Who can play it, and how well their copy matches.
+    pub holders: Vec<Holder>,
+}
+
+/// A member that can play an entry.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct Holder {
+    /// Who.
+    pub member: MemberId,
+    /// How their copy relates to the content reference.
+    pub holding: Holding,
+    /// Where their copy sits on the content timeline, once it is known.
+    pub map: Option<SourceMap>,
+}
+
+/// Who the room is following, and since when.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct LeaderInfo {
+    /// Whose clock the room follows.
+    pub member: MemberId,
+    /// Which election chose them. Heartbeats from an older epoch are ignored.
+    pub epoch: Epoch,
+    /// Why the last change happened.
+    pub reason: LeaderChangeReason,
+    /// When they were chosen.
+    pub since: WireTime,
+}
+
+/// Whether the room is playing, and what.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "State", rename_all = "PascalCase", rename_all_fields = "PascalCase")]
+pub enum Playback {
+    /// Nothing is playing.
+    Idle,
+    /// An entry is playing, with a reference position to extrapolate from.
+    Playing {
+        /// Which entry.
+        entry: EntryId,
+        /// Where it was at [`Playback::Playing::at`].
+        position: ContentTicks,
+        /// When that position held.
+        at: WireTime,
+    },
+    /// An entry is paused at a position.
+    Paused {
+        /// Which entry.
+        entry: EntryId,
+        /// Where it is paused.
+        position: ContentTicks,
+    },
+    /// Everybody is waiting for somebody to be ready.
+    Waiting {
+        /// Which entry.
+        entry: EntryId,
+        /// Where it will resume.
+        position: ContentTicks,
+    },
+}
+
+/// One line of chat, including the lines the room writes about itself.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct ChatLine {
+    /// Who said it, or nobody when the room is narrating.
+    pub from: Option<MemberId>,
+    /// What was said, or the key of what the room is saying.
+    pub text: String,
+    /// When.
+    pub at: WireTime,
+}
+
+/// Everything a client needs to draw a room, and the whole of what it is told on arrival.
+///
+/// A reconnecting client asks for this instead of replaying a log, which is what makes coming
+/// back dull: there is no sequence number to get wrong and no catch-up to debug.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct RoomSnapshot {
+    /// Which room.
+    pub room: RoomId,
+    /// Everybody in it, including those who are `Away`.
+    pub members: Vec<MemberInfo>,
+    /// The playlist, in order.
+    pub entries: Vec<EntryId>,
+    /// The entries themselves.
+    pub details: Vec<EntryInfo>,
+    /// Who keeps the time, when anybody does.
+    pub leader: Option<LeaderInfo>,
+    /// What is playing.
+    pub playback: Playback,
+    /// The tail of the chat, oldest first.
+    pub chat: Vec<ChatLine>,
+    /// The coordinator's clock when this was built, for a first rough offset.
+    pub now: WireTime,
+}

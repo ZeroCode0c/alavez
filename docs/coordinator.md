@@ -89,6 +89,22 @@ clock, every method takes the current time"* — and extends it to the whole sta
 rule is what allows a deterministic simulation test: feed a scripted sequence of events and a fake
 clock, assert the invariants hold.
 
+### 4.1 What travels how
+
+Almost everything is a WebSocket frame: the snapshot, the commands, the chat, a heartbeat a
+second, and a 30-second alignment sample of 1 200 floats. Two things are not, because a frame
+is the wrong shape for them, and both go over HTTP on the same port:
+
+| | Size | Who sends it |
+| --- | --- | --- |
+| `POST /thumb` → `ThumbnailId` | a few KB of JPEG | the agent that added the entry |
+| `POST /track/{entry}` | ~1.1 MB for a two-hour film | the agent whose copy is that entry's content reference |
+| `GET /thumb/{id}` | the same JPEG | the room, to draw the playlist |
+
+The feature track is what makes alignment possible without the coordinator ever opening a
+file (§3). It arrives once per entry, and until it does the entry is not `alignable`: members
+with a different copy wait as `NeedsAlignment` rather than failing.
+
 ---
 
 ## 5. Making the past bugs unrepresentable

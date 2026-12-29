@@ -158,6 +158,7 @@ fn a_snapshot_round_trips_whole() {
                     scale: 25.0 / 23.976,
                     offset: ContentTicks(-32_500_000),
                 }),
+                path: "/srv/films/la-ciudad.mkv".to_string(),
             }],
         }],
         leader: Some(LeaderInfo {
@@ -221,4 +222,32 @@ fn there_is_no_rejection_for_being_forbidden() {
             "{spelling} implies an authority this project does not have"
         );
     }
+}
+
+/// The shape the room draws from, pinned field by field.
+///
+/// The snapshot test round-trips, which cannot catch a field that is renamed on the wire but
+/// matches itself coming back. Casing in particular has been wrong here once already, and the
+/// clients that render this are written against the JSON and not against the Rust.
+#[test]
+fn a_holder_carries_the_path_and_says_so_in_pascal_case() {
+    let holder = Holder {
+        member: MemberId("m-7".to_string()),
+        holding: Holding::Aligned,
+        map: Some(SourceMap {
+            scale: 1.0,
+            offset: ContentTicks(-32_500_000),
+        }),
+        path: "/srv/films/la-ciudad.mkv".to_string(),
+    };
+
+    assert_eq!(
+        to_value(&holder),
+        json!({
+            "Member": "m-7",
+            "Holding": "Aligned",
+            "Map": { "Scale": 1.0, "Offset": -32_500_000_i64 },
+            "Path": "/srv/films/la-ciudad.mkv"
+        })
+    );
 }

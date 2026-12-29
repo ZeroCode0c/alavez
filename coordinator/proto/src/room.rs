@@ -102,6 +102,13 @@ pub struct Holder {
     pub holding: Holding,
     /// Where their copy sits on the content timeline, once it is known.
     pub map: Option<SourceMap>,
+    /// Where the file is on *their* machine.
+    ///
+    /// This travels back down to every client on purpose, and it is the only way the room can
+    /// show which copy each member matched — which is what makes a mismatch noticeable instead
+    /// of mysterious. It also means a room tells everybody in it something about your
+    /// filesystem, which [`SECURITY.md`](../../../SECURITY.md) says out loud.
+    pub path: String,
 }
 
 /// Who the room is following, and since when.

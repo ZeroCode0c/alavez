@@ -198,6 +198,23 @@ impl SourceState {
         true
     }
 
+    /// Asks for a fresh measurement of a mapping that has gone stale.
+    ///
+    /// A clock that drifted, a remux, a player that resampled: whatever the cause, a mapping
+    /// measured ten minutes ago is a measurement and not a promise. Re-measuring keeps the
+    /// mapping it had meanwhile, so nobody is thrown out of the film while it is checked, and
+    /// the attempt count starts again because the last one succeeded.
+    pub fn stale(&mut self, now: Instant, interval: Duration) -> bool {
+        let Self::Aligned { map, at, .. } = *self else {
+            return false;
+        };
+        if now.duration_since(at) < interval {
+            return false;
+        }
+        *self = Self::NeedsAlignment { map, attempts: 0 };
+        true
+    }
+
     /// Gives up on a measurement that has been in flight too long, so it can be tried again.
     pub fn time_out_alignment(&mut self, now: Instant) -> bool {
         match *self {

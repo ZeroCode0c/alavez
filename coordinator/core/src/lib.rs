@@ -21,12 +21,14 @@
 
 pub mod election;
 pub mod member;
+pub mod room;
 pub mod roster;
 pub mod score;
 pub mod source;
 
 pub use election::{Candidate, Election, LeaderChange, Playing};
 pub use member::{Attachments, Member, Presence};
+pub use room::{Effect, Entry, Held, Playback, Room};
 pub use roster::{Arrival, Roster, Vacancy, SETTLE};
 pub use proto::Epoch;
 pub use score::{score, tolerance_ms};

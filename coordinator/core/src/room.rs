@@ -1,0 +1,1019 @@
+//! The room: the one thing that knows everything, and the only thing that decides anything.
+//!
+//! Everything else in this crate is a piece the room uses — [`crate::roster`] for who is here,
+//! [`crate::source`] for whose copy maps onto what, [`mod@crate::score`] for how steady somebody
+//! has been, [`crate::election`] for whose clock the others follow. This module is where those
+//! pieces meet, and it is deliberately the only place in the coordinator where a *decision* is
+//! made. The agents measure and obey; the web draws; the server moves bytes.
+//!
+//! It does no input or output and it never reads the clock. Every method is handed the time
+//! and returns [`Effect`]s for somebody else to carry out, which is what makes a two-hour film
+//! testable in microseconds.
+//!
+//! # The position is derived
+//!
+//! The one thing to understand before changing anything here. While an entry plays, the room
+//! stores **where it started and when**, never where it is now. A stored position has to be
+//! advanced on every tick and is wrong in between; a position derived from a start point and a
+//! start time cannot go stale, cannot drift against the clock, and cannot be forgotten by a
+//! code path that failed to update it. [`Playback::position`] computes it.
+//!
+//! # Nobody blocks anybody
+//!
+//! Two bounds enforce the principle, and both exist because the alternative is one person's bad
+//! evening becoming everybody's:
+//!
+//! - **Starting** does not require that everybody holds the file. Those who do, watch. Those who
+//!   do not, see red and go and find it. The playlist is never gated on being complete.
+//! - **Waiting** for somebody to fill their buffer is capped at [`MAX_WAIT`]. Past it the room
+//!   plays on and the straggler catches up by seeking, which is a worse few seconds for one
+//!   person instead of an open-ended stop for everybody.
+
+use crate::election::{Candidate, Election, LeaderChange, Playing};
+use crate::member::Presence;
+use crate::roster::{Arrival, Roster, Vacancy, SETTLE};
+use crate::score::{score, start_delay_ms, tolerance_ms};
+use crate::source::{SourceState, REALIGNMENT_INTERVAL};
+use proto::frames::{Metrics, NewEntry, ServerFrame, SourceDeclaration};
+use proto::ids::{
+    AttachmentId, AttachmentKind, EntryId, MemberId, RoomId, RoomToken, ThumbnailId, WireTime,
+};
+use proto::room::{
+    ChatLine, EntryInfo, Holder, LeaderInfo, MemberInfo, Playback as WirePlayback, RoomSnapshot,
+};
+use proto::{ContentTicks, LeaderChangeReason, TICKS_PER_MS};
+use std::collections::{BTreeMap, VecDeque};
+use std::time::{Duration, Instant};
+
+/// The longest the room holds still for somebody who is filling their buffer.
+///
+/// Mid-film buffering is worth a short wait: it is usually seconds, and stopping for it is
+/// kinder than making somebody seek. Open-ended, though, it is one person's disk or network
+/// deciding when everybody else gets to watch a film, which is the thing this project refuses
+/// to build. Past this the room plays on.
+pub const MAX_WAIT: Duration = Duration::from_secs(10);
+
+/// How many chat lines the room keeps.
+///
+/// A room is not an archive, and the snapshot is sent whole on every arrival.
+pub const CHAT_HISTORY: usize = 200;
+
+/// The round trip assumed for somebody who has not reported one yet.
+pub const DEFAULT_PING_MS: f64 = 60.0;
+
+/// Something the server has to carry out.
+///
+/// The room decides and says so; it does not reach for a socket. Keeping these as values is
+/// what lets a test assert on what the room *decided* rather than on what happened to be sent.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Effect {
+    /// Send this to everybody attached.
+    Broadcast(Box<ServerFrame>),
+    /// Send this to one member, on every connection they have.
+    ToMember(MemberId, Box<ServerFrame>),
+    /// Correlate this member's audio against the entry's feature track, off the room's task.
+    ///
+    /// The room never does this work itself: it is tens of millions of float operations, and
+    /// the room's task has a film to keep in step meanwhile.
+    Correlate {
+        /// Against which entry's content reference.
+        entry: EntryId,
+        /// Whose copy.
+        member: MemberId,
+    },
+    /// Forget this room: everybody has abandoned or left it.
+    Wipe,
+}
+
+/// One playlist entry.
+///
+/// The member who added it is its **content reference**: their copy defines what time means
+/// for this entry, for ever, and everybody else's copy is mapped onto it. That is a different
+/// thing from the leader, who is the *timing* reference and is elected and re-elected; see
+/// `docs/coordinator.md` §2.
+#[derive(Debug, Clone)]
+pub struct Entry {
+    /// Which entry.
+    pub id: EntryId,
+    /// What it is called, derived from the file by whoever added it.
+    pub title: String,
+    /// How long the content reference's copy runs.
+    pub duration: ContentTicks,
+    /// The quick hash of the content reference's copy.
+    pub quick_hash: String,
+    /// Its representative frame, once one has arrived.
+    pub thumbnail: Option<ThumbnailId>,
+    /// Whose copy defines content time here. Fixed when the entry is added.
+    pub added_by: MemberId,
+    /// Whether the feature track has arrived, without which nobody can be aligned.
+    pub alignable: bool,
+    /// How each member stands with respect to this entry, and where their copy is.
+    pub holders: BTreeMap<MemberId, Held>,
+}
+
+/// One member's copy of one entry.
+///
+/// The path lives here rather than in [`SourceState`] because it is a fact about the file and
+/// not a step in the alignment: it is true before any measurement and stays true after one
+/// fails. It travels back down to every client, which is how the room shows which copy each
+/// member matched.
+#[derive(Debug, Clone)]
+pub struct Held {
+    /// How their copy relates to the content reference.
+    pub state: SourceState,
+    /// Where the file is on their machine.
+    pub path: String,
+    /// A shift they set by hand, which outlives any measurement and any re-declaration: it is
+    /// their standing opinion about their own copy, and the room never overrules it.
+    pub manual: Option<ContentTicks>,
+}
+
+impl Entry {
+    /// Whether this member could keep the time while this entry plays.
+    #[must_use]
+    pub fn playable_by(&self, who: &MemberId) -> bool {
+        self.holders.get(who).is_some_and(|h| h.state.can_lead())
+    }
+
+    /// The wire projection.
+    #[must_use]
+    pub fn to_wire(&self) -> EntryInfo {
+        let mut holders: Vec<Holder> = self
+            .holders
+            .iter()
+            .filter_map(|(member, held)| {
+                held.state.to_wire().map(|holding| Holder {
+                    member: member.clone(),
+                    holding,
+                    map: held.state.map(),
+                    path: held.path.clone(),
+                })
+            })
+            .collect();
+        holders.sort_by(|a, b| a.member.cmp(&b.member));
+
+        EntryInfo {
+            id: self.id.clone(),
+            title: self.title.clone(),
+            duration: self.duration,
+            quick_hash: self.quick_hash.clone(),
+            thumbnail: self.thumbnail.clone(),
+            added_by: self.added_by.clone(),
+            alignable: self.alignable,
+            holders,
+        }
+    }
+}
+
+/// What the room is doing.
+///
+/// Note what is *not* here: a current position. See the module documentation.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Playback {
+    /// Nothing is playing.
+    Idle,
+    /// Everybody has been told to get ready, and playback begins at `until`.
+    ///
+    /// This covers both starting an entry and resuming after somebody buffered. The deadline
+    /// is always set, so there is no way to wait for ever.
+    Waiting {
+        /// Which entry.
+        entry: EntryId,
+        /// Where it will start.
+        position: ContentTicks,
+        /// When it starts, whoever is or is not ready by then.
+        until: Instant,
+    },
+    /// An entry is playing: it was at `from` at `since`, and the rest is arithmetic.
+    Playing {
+        /// Which entry.
+        entry: EntryId,
+        /// Where it was at `since`.
+        from: ContentTicks,
+        /// When it was there.
+        since: Instant,
+    },
+    /// An entry is paused.
+    Paused {
+        /// Which entry.
+        entry: EntryId,
+        /// Where.
+        position: ContentTicks,
+    },
+}
+
+impl Playback {
+    /// Which entry this concerns, if any.
+    #[must_use]
+    pub fn entry(&self) -> Option<&EntryId> {
+        match self {
+            Self::Idle => None,
+            Self::Waiting { entry, .. } | Self::Playing { entry, .. } | Self::Paused { entry, .. } => {
+                Some(entry)
+            }
+        }
+    }
+
+    /// Where the entry is now.
+    ///
+    /// Derived while playing, which is the whole point: there is no stored position to go
+    /// stale, and no tick that has to remember to advance it.
+    #[must_use]
+    pub fn position(&self, now: Instant) -> Option<ContentTicks> {
+        match self {
+            Self::Idle => None,
+            Self::Waiting { position, .. } | Self::Paused { position, .. } => Some(*position),
+            Self::Playing { from, since, .. } => {
+                let elapsed = now.saturating_duration_since(*since);
+                let ticks = i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX) * TICKS_PER_MS;
+                Some(ContentTicks(from.0.saturating_add(ticks)))
+            }
+        }
+    }
+
+    /// Whether the room counts as playing for the election's liveness timers.
+    ///
+    /// Waiting is not playing: a leader that is not playing while the room waits is doing
+    /// exactly what it was told.
+    #[must_use]
+    pub fn playing(&self) -> Playing {
+        match self {
+            Self::Playing { since, .. } => Playing::Since(*since),
+            Self::Idle | Self::Waiting { .. } | Self::Paused { .. } => Playing::No,
+        }
+    }
+}
+
+/// A room.
+#[derive(Debug)]
+pub struct Room {
+    id: RoomId,
+    token: RoomToken,
+    roster: Roster,
+    playlist: Vec<Entry>,
+    playback: Playback,
+    election: Election,
+    chat: VecDeque<ChatLine>,
+    metrics: BTreeMap<MemberId, Metrics>,
+    buffering: BTreeMap<MemberId, bool>,
+    /// The monotonic and wall clocks, paired once, so wire times can be derived from instants.
+    clock: (Instant, WireTime),
+}
+
+impl Room {
+    /// A new, empty room.
+    #[must_use]
+    pub fn new(id: RoomId, token: RoomToken, now: Instant, wall: WireTime) -> Self {
+        Self {
+            id,
+            token,
+            roster: Roster::new(now),
+            playlist: Vec::new(),
+            playback: Playback::Idle,
+            election: Election::new(),
+            chat: VecDeque::new(),
+            metrics: BTreeMap::new(),
+            buffering: BTreeMap::new(),
+            clock: (now, wall),
+        }
+    }
+
+    /// Which room.
+    #[must_use]
+    pub fn id(&self) -> &RoomId {
+        &self.id
+    }
+
+    /// Its token, which is the whole of membership. Anybody holding it is in.
+    #[must_use]
+    pub fn token(&self) -> &RoomToken {
+        &self.token
+    }
+
+    /// Who is in it.
+    #[must_use]
+    pub fn roster(&self) -> &Roster {
+        &self.roster
+    }
+
+    /// The playlist, in order.
+    #[must_use]
+    pub fn playlist(&self) -> &[Entry] {
+        &self.playlist
+    }
+
+    /// What it is doing.
+    #[must_use]
+    pub fn playback(&self) -> &Playback {
+        &self.playback
+    }
+
+    /// Whose clock it follows.
+    #[must_use]
+    pub fn leader(&self) -> Option<&MemberId> {
+        self.election.leader()
+    }
+
+    /// A monotonic instant as a wall-clock time for the wire.
+    #[must_use]
+    pub fn wire(&self, at: Instant) -> WireTime {
+        let (base, wall) = self.clock;
+        let delta = if at >= base {
+            i64::try_from(at.duration_since(base).as_millis()).unwrap_or(i64::MAX)
+        } else {
+            -i64::try_from(base.duration_since(at).as_millis()).unwrap_or(i64::MAX)
+        };
+        WireTime(wall.0.saturating_add(delta))
+    }
+
+    // ---- membership -------------------------------------------------------------------
+
+    /// Takes a connection, reviving a member the room still holds or admitting a new one.
+    ///
+    /// See [`Roster::arrive`]: an id this room did not mint is not honoured.
+    pub fn hello(
+        &mut self,
+        claimed: Option<MemberId>,
+        fresh: MemberId,
+        name: String,
+        kind: AttachmentKind,
+        at: AttachmentId,
+        now: Instant,
+    ) -> (MemberId, Arrival, Vec<Effect>) {
+        let (who, arrival, displaced) =
+            self.roster
+                .arrive(claimed, fresh, name, kind, at, now);
+
+        let mut effects = Vec::new();
+        if let Some(stale) = displaced {
+            effects.push(Effect::ToMember(
+                who.clone(),
+                Box::new(ServerFrame::Rejected {
+                    reason: proto::frames::Rejection::Superseded,
+                }),
+            ));
+            let _ = stale;
+        }
+        match arrival {
+            Arrival::Joined => self.narrate("room.memberJoined", now),
+            Arrival::Returned => self.narrate("room.memberReturned", now),
+            Arrival::Attached => {}
+        }
+        effects.extend(self.settle(now));
+        (who, arrival, effects)
+    }
+
+    /// Takes somebody off the list because they pressed leave.
+    pub fn leave(&mut self, who: &MemberId, now: Instant) -> Vec<Effect> {
+        if self.roster.leave(who, now).is_none() {
+            return Vec::new();
+        }
+        self.metrics.remove(who);
+        self.buffering.remove(who);
+        self.narrate("room.memberLeft", now);
+
+        let mut effects = vec![Effect::Broadcast(Box::new(ServerFrame::MemberGone {
+            member: who.clone(),
+        }))];
+        effects.extend(self.settle(now));
+        effects
+    }
+
+    /// Lets go of one connection. This is not leaving.
+    pub fn detach(&mut self, at: AttachmentId, now: Instant) -> Vec<Effect> {
+        let Some((who, last)) = self.roster.detach(at, now) else {
+            return Vec::new();
+        };
+        if last {
+            self.buffering.insert(who.clone(), false);
+            self.narrate("room.memberAbandoned", now);
+        }
+        self.settle(now)
+    }
+
+    // ---- the playlist -----------------------------------------------------------------
+
+    /// Adds entries, contributed by one member, at the end of the playlist.
+    ///
+    /// Whoever adds an entry becomes its content reference, and stays so even if they later
+    /// leave: the coordinator keeps the duration and the feature track, so the timeline
+    /// outlives its contributor. An entry is never orphaned by somebody going home.
+    /// The ids come from the caller rather than from here, so the room stays free of
+    /// randomness and a test can say what it means.
+    pub fn add_entries(
+        &mut self,
+        by: &MemberId,
+        entries: Vec<(EntryId, NewEntry)>,
+        now: Instant,
+    ) -> Vec<Effect> {
+        if self.roster.get(by).is_none() {
+            return Vec::new();
+        }
+        for (id, new) in entries {
+            let mut holders = BTreeMap::new();
+            // The contributor holds their own copy exactly, by definition: it *is* the content.
+            holders.insert(
+                by.clone(),
+                Held {
+                    state: SourceState::Exact,
+                    path: new.path,
+                    manual: None,
+                },
+            );
+            self.playlist.push(Entry {
+                id,
+                title: new.title,
+                duration: new.duration,
+                quick_hash: new.quick_hash,
+                thumbnail: new.thumbnail,
+                added_by: by.clone(),
+                alignable: false,
+                holders,
+            });
+        }
+        vec![Effect::Broadcast(Box::new(ServerFrame::PlaylistChanged {
+            entries: self.order(),
+            details: self.details(),
+        }))]
+        .into_iter()
+        .chain(self.settle(now))
+        .collect()
+    }
+
+    /// Removes an entry. Anybody may: there is no authority in a room.
+    pub fn remove_entry(&mut self, entry: &EntryId, now: Instant) -> Vec<Effect> {
+        let before = self.playlist.len();
+        self.playlist.retain(|e| &e.id != entry);
+        if self.playlist.len() == before {
+            return Vec::new();
+        }
+
+        let mut effects = Vec::new();
+        if self.playback.entry() == Some(entry) {
+            self.playback = Playback::Idle;
+            effects.push(Effect::Broadcast(Box::new(ServerFrame::Act(proto::frames::Command::Stop))));
+        }
+        effects.push(Effect::Broadcast(Box::new(ServerFrame::PlaylistChanged {
+            entries: self.order(),
+            details: self.details(),
+        })));
+        effects.extend(self.settle(now));
+        effects
+    }
+
+    /// Moves an entry to a new index, clamped into the playlist.
+    pub fn move_entry(&mut self, entry: &EntryId, to: usize) -> Vec<Effect> {
+        let Some(from) = self.playlist.iter().position(|e| &e.id == entry) else {
+            return Vec::new();
+        };
+        let to = to.min(self.playlist.len() - 1);
+        if to == from {
+            return Vec::new();
+        }
+        let moved = self.playlist.remove(from);
+        self.playlist.insert(to, moved);
+        vec![Effect::Broadcast(Box::new(ServerFrame::PlaylistChanged {
+            entries: self.order(),
+            details: self.details(),
+        }))]
+    }
+
+    /// Records the feature track having arrived for an entry, which is what makes it alignable.
+    pub fn features_arrived(&mut self, entry: &EntryId, now: Instant) -> Vec<Effect> {
+        let Some(found) = self.playlist.iter_mut().find(|e| &e.id == entry) else {
+            return Vec::new();
+        };
+        if found.alignable {
+            return Vec::new();
+        }
+        found.alignable = true;
+        let mut effects = vec![Effect::Broadcast(Box::new(ServerFrame::EntryChanged {
+            entry: Box::new(found.to_wire()),
+        }))];
+        effects.extend(self.start_pending_alignments(now));
+        effects
+    }
+
+    // ---- sources ----------------------------------------------------------------------
+
+    /// Takes a member's declaration of the copy they hold of an entry.
+    pub fn declare(
+        &mut self,
+        who: &MemberId,
+        entry: &EntryId,
+        declaration: &SourceDeclaration,
+        now: Instant,
+    ) -> Vec<Effect> {
+        if self.roster.get(who).is_none() {
+            return Vec::new();
+        }
+        let Some(found) = self.playlist.iter_mut().find(|e| &e.id == entry) else {
+            return Vec::new();
+        };
+
+        let manual = found.holders.get(who).and_then(|h| h.manual);
+        let state = SourceState::match_declaration(
+            &declaration.quick_hash,
+            declaration.duration,
+            &found.quick_hash,
+            found.duration,
+            manual,
+        );
+        found.holders.insert(
+            who.clone(),
+            Held {
+                state,
+                path: declaration.path.clone(),
+                manual,
+            },
+        );
+
+        let wire = found.to_wire();
+        let mut effects = vec![Effect::Broadcast(Box::new(ServerFrame::EntryChanged {
+            entry: Box::new(wire),
+        }))];
+        effects.extend(self.start_pending_alignments(now));
+        effects.extend(self.settle(now));
+        effects
+    }
+
+    /// Records the outcome of a correlation.
+    pub fn alignment_finished(
+        &mut self,
+        who: &MemberId,
+        entry: &EntryId,
+        measured: Option<(proto::SourceMap, f64)>,
+        now: Instant,
+    ) -> Vec<Effect> {
+        let Some(found) = self.playlist.iter_mut().find(|e| &e.id == entry) else {
+            return Vec::new();
+        };
+        let Some(held) = found.holders.get_mut(who) else {
+            return Vec::new();
+        };
+        held.state.finish_alignment(measured, now);
+
+        let wire = found.to_wire();
+        let mut effects = vec![Effect::Broadcast(Box::new(ServerFrame::EntryChanged {
+            entry: Box::new(wire),
+        }))];
+        effects.extend(self.settle(now));
+        effects
+    }
+
+    /// Sets a member's manual offset for an entry, which they may always do.
+    pub fn set_manual_offset(
+        &mut self,
+        who: &MemberId,
+        entry: &EntryId,
+        offset: ContentTicks,
+        now: Instant,
+    ) -> Vec<Effect> {
+        let Some(found) = self.playlist.iter_mut().find(|e| &e.id == entry) else {
+            return Vec::new();
+        };
+        let Some(held) = found.holders.get_mut(who) else {
+            return Vec::new();
+        };
+        held.manual = Some(offset);
+        held.state.set_manual_offset(offset);
+
+        let wire = found.to_wire();
+        let mut effects = vec![Effect::Broadcast(Box::new(ServerFrame::EntryChanged {
+            entry: Box::new(wire),
+        }))];
+        effects.extend(self.settle(now));
+        effects
+    }
+
+    /// Starts a correlation for everybody who needs one and can have one now.
+    fn start_pending_alignments(&mut self, now: Instant) -> Vec<Effect> {
+        let mut effects = Vec::new();
+        for entry in &mut self.playlist {
+            if !entry.alignable {
+                continue;
+            }
+            let id = entry.id.clone();
+            for (member, held) in &mut entry.holders {
+                if held.state.begin_alignment(now) {
+                    effects.push(Effect::Correlate {
+                        entry: id.clone(),
+                        member: member.clone(),
+                    });
+                }
+            }
+        }
+        effects
+    }
+
+    // ---- playback ---------------------------------------------------------------------
+
+    /// Starts an entry, from the beginning or from a position.
+    ///
+    /// Anybody may. Nobody has to hold the file for the room to watch it, and the people who
+    /// do not are not consulted: they see red and go and find it.
+    pub fn play(&mut self, entry: &EntryId, from: ContentTicks, now: Instant) -> Vec<Effect> {
+        if !self.playlist.iter().any(|e| &e.id == entry) {
+            return Vec::new();
+        }
+        let until = now + Duration::from_millis(self.start_delay_ms().unsigned_abs());
+        self.playback = Playback::Waiting {
+            entry: entry.clone(),
+            position: from,
+            until,
+        };
+        let mut effects = vec![Effect::Broadcast(Box::new(ServerFrame::Act(proto::frames::Command::Play {
+                entry: entry.clone(),
+                position: from,
+                at: self.wire(until),
+            })))];
+        effects.extend(self.settle(now));
+        effects
+    }
+
+    /// Pauses wherever the room is.
+    pub fn pause(&mut self, now: Instant) -> Vec<Effect> {
+        let (Some(entry), Some(position)) = (self.playback.entry().cloned(), self.playback.position(now))
+        else {
+            return Vec::new();
+        };
+        self.playback = Playback::Paused {
+            entry: entry.clone(),
+            position,
+        };
+        let mut effects = vec![Effect::Broadcast(Box::new(ServerFrame::Act(
+            proto::frames::Command::Pause { entry, position },
+        )))];
+        effects.extend(self.settle(now));
+        effects
+    }
+
+    /// Resumes from where it was paused.
+    pub fn resume(&mut self, now: Instant) -> Vec<Effect> {
+        let Playback::Paused { entry, position } = self.playback.clone() else {
+            return Vec::new();
+        };
+        self.play(&entry, position, now)
+    }
+
+    /// Seeks, which pauses nothing: the room jumps and keeps going as it was.
+    pub fn seek(&mut self, to: ContentTicks, now: Instant) -> Vec<Effect> {
+        let Some(entry) = self.playback.entry().cloned() else {
+            return Vec::new();
+        };
+        match self.playback {
+            Playback::Paused { .. } => {
+                self.playback = Playback::Paused {
+                    entry: entry.clone(),
+                    position: to,
+                };
+            }
+            _ => return self.play(&entry, to, now),
+        }
+        vec![Effect::Broadcast(Box::new(ServerFrame::Act(
+            proto::frames::Command::Seek {
+                entry,
+                position: to,
+                at: self.wire(now),
+            },
+        )))]
+    }
+
+    /// Stops.
+    pub fn stop(&mut self, now: Instant) -> Vec<Effect> {
+        if matches!(self.playback, Playback::Idle) {
+            return Vec::new();
+        }
+        self.playback = Playback::Idle;
+        let mut effects = vec![Effect::Broadcast(Box::new(ServerFrame::Act(proto::frames::Command::Stop)))];
+        effects.extend(self.settle(now));
+        effects
+    }
+
+    /// Records that a member is or is not filling its buffer.
+    ///
+    /// A buffering member makes the room wait, but only up to [`MAX_WAIT`].
+    pub fn buffering(&mut self, who: &MemberId, filling: bool, now: Instant) -> Vec<Effect> {
+        self.buffering.insert(who.clone(), filling);
+        if !filling {
+            return self.settle(now);
+        }
+        let Playback::Playing { entry, .. } = self.playback.clone() else {
+            return self.settle(now);
+        };
+        let Some(position) = self.playback.position(now) else {
+            return self.settle(now);
+        };
+
+        self.playback = Playback::Waiting {
+            entry: entry.clone(),
+            position,
+            until: now + MAX_WAIT,
+        };
+        let mut effects = vec![Effect::Broadcast(Box::new(ServerFrame::Act(
+            proto::frames::Command::Pause { entry, position },
+        )))];
+        effects.extend(self.settle(now));
+        effects
+    }
+
+    // ---- measurements and chat ----------------------------------------------------------
+
+    /// Takes a member's reported metrics.
+    pub fn report(&mut self, who: &MemberId, metrics: Metrics, now: Instant) -> Vec<Effect> {
+        if self.roster.get(who).is_none() {
+            return Vec::new();
+        }
+        self.metrics.insert(who.clone(), metrics);
+        self.settle(now)
+    }
+
+    /// Takes a heartbeat, which only counts from the leader and only at the current epoch.
+    pub fn heartbeat(
+        &mut self,
+        who: &MemberId,
+        epoch: proto::ids::Epoch,
+        is_playing: bool,
+        now: Instant,
+    ) -> Vec<Effect> {
+        if epoch != self.election.epoch() {
+            return vec![Effect::ToMember(
+                who.clone(),
+                Box::new(ServerFrame::Rejected {
+                    reason: proto::frames::Rejection::StaleEpoch,
+                }),
+            )];
+        }
+        let playing = self.playback.playing();
+        self.election.record_heartbeat(who, is_playing, playing, now);
+        self.settle(now)
+    }
+
+    /// Takes a line of chat.
+    pub fn say(&mut self, who: &MemberId, text: String, now: Instant) -> Vec<Effect> {
+        if self.roster.get(who).is_none() {
+            return Vec::new();
+        }
+        let line = ChatLine {
+            from: Some(who.clone()),
+            text,
+            at: self.wire(now),
+        };
+        self.push_chat(line.clone());
+        vec![Effect::Broadcast(Box::new(ServerFrame::Said { line }))]
+    }
+
+    /// Writes a line in the room's own voice, as a translation key.
+    fn narrate(&mut self, key: &str, now: Instant) {
+        let line = ChatLine {
+            from: None,
+            text: key.to_string(),
+            at: self.wire(now),
+        };
+        self.push_chat(line);
+    }
+
+    fn push_chat(&mut self, line: ChatLine) {
+        self.chat.push_back(line);
+        while self.chat.len() > CHAT_HISTORY {
+            self.chat.pop_front();
+        }
+    }
+
+    // ---- the periodic pass ---------------------------------------------------------------
+
+    /// Everything that happens because time passed and not because anybody said anything.
+    ///
+    /// The server calls this on a timer. It ends waits whose deadline has come, times out
+    /// alignments, asks for realignments, re-runs the election, and reports when the room is
+    /// over.
+    pub fn tick(&mut self, now: Instant) -> Vec<Effect> {
+        let mut effects = Vec::new();
+
+        if self.roster.should_wipe(now, SETTLE) {
+            effects.push(Effect::Wipe);
+            return effects;
+        }
+
+        // A wait that has run out starts playing, ready or not.
+        if let Playback::Waiting {
+            entry,
+            position,
+            until,
+        } = self.playback.clone()
+            && now >= until
+        {
+            self.playback = Playback::Playing {
+                entry: entry.clone(),
+                from: position,
+                since: until,
+            };
+            effects.push(Effect::Broadcast(Box::new(ServerFrame::Act(proto::frames::Command::Play {
+                    entry,
+                    position,
+                    at: self.wire(until),
+                }))));
+        }
+
+        effects.extend(self.expire_alignments(now));
+        effects.extend(self.start_pending_alignments(now));
+        effects.extend(self.settle(now));
+        effects
+    }
+
+    /// Gives up on correlations that have run too long, and asks for ones that have gone stale.
+    fn expire_alignments(&mut self, now: Instant) -> Vec<Effect> {
+        let mut effects = Vec::new();
+        for entry in &mut self.playlist {
+            let mut changed = false;
+            for held in entry.holders.values_mut() {
+                changed |= held.state.time_out_alignment(now)
+                    || held.state.stale(now, REALIGNMENT_INTERVAL);
+            }
+            if changed {
+                effects.push(Effect::Broadcast(Box::new(ServerFrame::EntryChanged {
+                    entry: Box::new(entry.to_wire()),
+                })));
+            }
+        }
+        effects
+    }
+
+    /// Re-runs the election and announces a change.
+    ///
+    /// Called after anything that could alter who is fit to lead, which is nearly everything:
+    /// somebody arriving, leaving, dropping out, finishing an alignment, reporting worse
+    /// metrics, or the room changing entry.
+    fn settle(&mut self, now: Instant) -> Vec<Effect> {
+        let candidates = self.candidates();
+        let playing = self.playback.playing();
+        let Some(change) = self.election.evaluate(&candidates, playing, now) else {
+            return Vec::new();
+        };
+        vec![Effect::Broadcast(Box::new(Self::announce(
+            &change,
+            self.election.epoch(),
+            self.wire(now),
+        )))]
+    }
+
+    fn announce(change: &LeaderChange, epoch: proto::ids::Epoch, at: WireTime) -> ServerFrame {
+        ServerFrame::LeaderChanged {
+            leader: change.next.clone().map(|member| LeaderInfo {
+                member,
+                epoch,
+                reason: change.reason,
+                since: at,
+            }),
+        }
+    }
+
+    /// Everybody, with their score and whether they could keep the time for what is playing.
+    ///
+    /// Eligibility is two things at once and both are necessary: they have to be reachable,
+    /// and they have to hold a copy of the current entry that maps onto the content timeline.
+    /// Somebody watching a different film cannot be the clock for this one.
+    fn candidates(&self) -> Vec<Candidate> {
+        let current = self
+            .playback
+            .entry()
+            .and_then(|id| self.playlist.iter().find(|e| &e.id == id));
+
+        self.roster
+            .iter()
+            .map(|member| {
+                let id = member.id().clone();
+                let here = matches!(member.presence(), Presence::Here { .. });
+                let has_agent = member.attachments().has_agent();
+                let state = current
+                    .and_then(|e| e.holders.get(&id))
+                    .map_or(SourceState::Exact, |h| h.state);
+                let eligible = here
+                    && has_agent
+                    && match current {
+                        // With nothing playing, holding a copy cannot be required.
+                        None => true,
+                        Some(_) => state.can_lead(),
+                    };
+                Candidate {
+                    member: id.clone(),
+                    score: score(self.metrics.get(&id), &state, DEFAULT_PING_MS),
+                    eligible,
+                }
+            })
+            .collect()
+    }
+
+    /// How long to hold the start for the slowest member, bounded.
+    fn start_delay_ms(&self) -> i64 {
+        let rtts: Vec<f64> = self
+            .roster
+            .iter()
+            .filter(|m| matches!(m.presence(), Presence::Here { .. }))
+            .map(|m| {
+                self.metrics
+                    .get(m.id())
+                    .map_or(DEFAULT_PING_MS, |x| x.rtt_ms)
+            })
+            .collect();
+        #[allow(clippy::cast_possible_truncation)]
+        start_delay_ms(&rtts, DEFAULT_PING_MS as i64)
+    }
+
+    fn details(&self) -> Vec<EntryInfo> {
+        self.playlist.iter().map(Entry::to_wire).collect()
+    }
+
+    fn order(&self) -> Vec<EntryId> {
+        self.playlist.iter().map(|e| e.id.clone()).collect()
+    }
+
+    // ---- the snapshot -----------------------------------------------------------------
+
+    /// Everything a client needs to draw the room.
+    ///
+    /// The same for everybody: a client works out what concerns it by comparing against its own
+    /// id. One serialisation serves the whole room.
+    #[must_use]
+    pub fn snapshot(&self, now: Instant) -> RoomSnapshot {
+        let leader = self.election.leader().cloned().map(|member| LeaderInfo {
+            member,
+            epoch: self.election.epoch(),
+            reason: self
+                .election
+                .last_reason()
+                .unwrap_or(LeaderChangeReason::Initial),
+            since: self.wire(self.election.leader_since().unwrap_or(now)),
+        });
+
+        RoomSnapshot {
+            room: self.id.clone(),
+            members: self.member_infos(),
+            entries: self.order(),
+            details: self.details(),
+            leader,
+            playback: self.playback_wire(now),
+            chat: self.chat.iter().cloned().collect(),
+            now: self.wire(now),
+        }
+    }
+
+    fn playback_wire(&self, _now: Instant) -> WirePlayback {
+        match &self.playback {
+            Playback::Idle => WirePlayback::Idle,
+            Playback::Waiting {
+                entry, position, ..
+            } => WirePlayback::Waiting {
+                entry: entry.clone(),
+                position: *position,
+            },
+            Playback::Paused { entry, position } => WirePlayback::Paused {
+                entry: entry.clone(),
+                position: *position,
+            },
+            Playback::Playing { entry, from, since } => WirePlayback::Playing {
+                entry: entry.clone(),
+                position: *from,
+                at: self.wire(*since),
+            },
+        }
+    }
+
+    fn member_infos(&self) -> Vec<MemberInfo> {
+        let current = self
+            .playback
+            .entry()
+            .and_then(|id| self.playlist.iter().find(|e| &e.id == id));
+
+        self.roster
+            .iter()
+            .map(|member| {
+                let id = member.id();
+                let metrics = self.metrics.get(id);
+                let state = current
+                    .and_then(|e| e.holders.get(id))
+                    .map_or(SourceState::Exact, |h| h.state);
+                MemberInfo {
+                    id: id.clone(),
+                    name: member.name().to_string(),
+                    presence: member.presence().to_wire(),
+                    has_agent: member.attachments().has_agent(),
+                    score: score(metrics, &state, DEFAULT_PING_MS),
+                    rtt_ms: metrics.map_or(DEFAULT_PING_MS, |m| m.rtt_ms),
+                    tolerance_ms: tolerance_ms(metrics, DEFAULT_PING_MS),
+                    buffering: self.buffering.get(id).copied().unwrap_or(false),
+                    on_battery: metrics.is_some_and(|m| m.on_battery),
+                }
+            })
+            .collect()
+    }
+
+    /// Whether the room is over and should be forgotten.
+    #[must_use]
+    pub fn vacancy(&self) -> Vacancy {
+        self.roster.vacancy()
+    }
+}
+
+#[cfg(test)]
+mod tests;

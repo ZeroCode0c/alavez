@@ -150,6 +150,23 @@ impl Member {
         }
     }
 
+    /// Who they are.
+    #[must_use]
+    pub fn id(&self) -> &MemberId {
+        &self.id
+    }
+
+    /// What they call themselves. They chose it; it means nothing and proves nothing.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Renames them, which anybody may do to themselves whenever they like.
+    pub fn rename(&mut self, name: String) {
+        self.name = name;
+    }
+
     /// Their connections.
     #[must_use]
     pub fn attachments(&self) -> &Attachments {
@@ -158,7 +175,7 @@ impl Member {
 
     /// Whether they are attached, and since when. Derived, never stored.
     #[must_use]
-    pub fn presence(&self, ) -> Presence {
+    pub fn presence(&self) -> Presence {
         if self.attachments.is_empty() {
             Presence::Abandoned { since: self.since }
         } else {

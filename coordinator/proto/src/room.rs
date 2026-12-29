@@ -20,8 +20,9 @@ use serde::{Deserialize, Serialize};
 pub enum Presence {
     /// At least one of their connections is live.
     Here,
-    /// None is, and the grace window has not run out: they are expected back.
-    Away,
+    /// None is, and the coordinator could not reach them: a closed lid, a dropped wifi, a
+    /// power cut. They keep their place for as long as the room lasts.
+    Abandoned,
 }
 
 /// How a member stands with respect to one entry, as the room tells it.
@@ -169,7 +170,7 @@ pub struct ChatLine {
 pub struct RoomSnapshot {
     /// Which room.
     pub room: RoomId,
-    /// Everybody in it, including those who are `Away`.
+    /// Everybody in it, including those who are `Abandoned`.
     pub members: Vec<MemberInfo>,
     /// The playlist, in order.
     pub entries: Vec<EntryId>,

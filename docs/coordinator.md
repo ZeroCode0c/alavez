@@ -303,20 +303,21 @@ twice is not a bug to fix later, it is a shape the types do not have.
 ```rust
 pub enum Presence {
     Here { since: Instant },     // at least one live attachment
-    Away { since: Instant },     // none, still inside the grace window
-    Gone,                        // grace expired: out of the room
+    Abandoned { since: Instant } // none: unreachable, and still revivable
 }
 ```
 
 `Presence` is computed from `attachments`, never stored. A boolean somebody has to remember
-to clear is precisely how a ghost is born; a derived value cannot go stale.
+to clear is precisely how a ghost is born; a derived value cannot go stale. There is no `Gone`
+variant and no timer that produces one: a member leaves because somebody pressed leave, and
+otherwise stays (§8.5).
 
 ### 8.3 Two axes, and conflating them is the confusion
 
 | | Agent attached | Agent not attached |
 | --- | --- | --- |
 | **Room attached** | watching | in the room, mpv closed |
-| **Room not attached** | watching, not looking at the room | reconnecting, or gone |
+| **Room not attached** | watching, not looking at the room | abandoned |
 
 Both middle cells are **normal**, and the fork would have drawn them as broken. Presence
 ("is the person attached at all") and readiness ("can they play this entry", which is
@@ -330,35 +331,64 @@ can leave a TCP socket open for minutes. So the coordinator pings **every** atta
 10 s and closes one that has not ponged in 25 s. Closing detaches; detaching recomputes
 presence. There is no separate "mark offline" path that could be forgotten.
 
-### 8.5 Dropping out is not leaving
+### 8.5 Three ways out, and only one shortens the list
 
-- **Leaving is deliberate and immediate.** A `Leave` message removes the member at once, with
-  no grace. A late pong afterwards does not bring it back: the member is gone from the room,
-  so there is nothing to bring back to.
-- **Dropping out is an accident and is forgiven.** Losing the last attachment makes the member
-  `Away` for a **90 s grace window** — long enough for a wifi hiccup, a closed lid or a page
-  reload, short enough that a room does not carry phantoms through a whole film. It stays in
-  the member list, shown as *reconectando*.
-- **Closing the tab is dropping out, not leaving.** Getting this backwards is what makes a
-  room either lose people who refreshed or accumulate ghosts of people who went to bed.
+| | What it is | What happens |
+| --- | --- | --- |
+| **Leaving** | A button somebody presses | Off the list at once. They meant it. |
+| **Abandoning** | A closed lid, dropped wifi, a power cut: the coordinator cannot reach them | They stay listed and revivable for as long as the room lasts |
+| **The room ending** | Everybody has abandoned it, or everybody has left | The playlist and the roster go |
 
-**Reconnecting inside the window keeps everything**: the name, the place in the room and —
-this is what makes it worth doing — the `SourceState`, so coming back does not cost a fresh
-30-second alignment.
+Closing a tab is abandoning, not leaving. Getting that backwards is what makes a room either
+lose people who refreshed or keep ghosts of people who went to bed.
 
-When the window expires the member becomes `Gone` and is removed, exactly once. A client that
-presents a `MemberId` the room no longer holds is not a zombie to resurrect: it is a new join
-that happens to know an old name. The id is a claim, and the room either honours it or mints
-a new one.
+**No member is ever collected by a timer.** An abandoned member keeps its place, its name and
+every `SourceState` indefinitely, so coming back — even an hour later, even after a power cut —
+costs no fresh alignment and no re-introduction. The client presents the id it kept in a cookie
+and is simply itself again.
 
-### 8.6 A leader that drops out does not get the grace
+### 8.5.1 The room ends when everybody has abandoned it
 
-An `Away` member cannot lead: it cannot send heartbeats. If the leader's last attachment goes
+This is what replaces an owner, an admin and a timeout policy all at once. A room lasts while
+anybody is still reachable and is wiped once nobody is, which makes restarting one a matter of
+everybody drifting off and somebody then making a new one. It depends on no particular person
+and on no leader, which is the point.
+
+Two details that fall out of it:
+
+- **Everybody having left ends it at once.** They pressed a button; there is nothing to wait
+  for.
+- **Everybody having dropped out waits `SETTLE` (two minutes) first.** Wiping on the instant
+  the last connection drops would lose an evening's playlist to a router reboot, which takes
+  every member out simultaneously and is back inside a minute. One person coming back inside
+  that window saves the room for everybody, the other members included, because they were never
+  removed.
+
+`Roster::abandoned_since` is derived rather than recorded: it is the moment the *last*
+reachable member became unreachable, which is the largest of everybody's. A room with nobody at
+all in it was emptied one deliberate leave at a time, so it has no such moment and does not
+wait.
+
+### 8.5.2 Identity is scoped to its room
+
+A `MemberId` means something only inside the room that minted it, because a roster only ever
+holds its own. So:
+
+- A cookie from **this** room revives you, whatever happened in between.
+- A cookie from last night's room, or from one that has since been wiped, presents an id this
+  room has never heard of. It is **not** honoured — inheriting a stranger's place would be the
+  one way a room could lie about who is in it — and the client is admitted under a fresh id.
+
+Which is why a new room always asks who you are and a reload never does, and why a wiped room
+cannot be re-entered with an old link: the link is for a room that no longer exists.
+
+### 8.6 A leader that drops out is replaced immediately
+
+An `Abandoned` member cannot lead: it cannot send heartbeats. If the leader's last attachment goes
 away, detaching triggers an **immediate** re-evaluation rather than waiting for the 2.5 s
-heartbeat timeout, and certainly not the 90 s grace — the room would be stalled the whole
-time. The leader is replaced at once; if the member comes back inside the window it rejoins
-as an ordinary follower, and the demotion cooldown keeps the lead from bouncing straight back
-to somebody whose network just proved itself unreliable.
+heartbeat timeout — the room would be stalled the whole time. The leader is replaced at once;
+if the member comes back it rejoins as an ordinary follower, and the demotion cooldown keeps
+the lead from bouncing straight back to somebody whose network just proved itself unreliable.
 
 ### 8.7 A message from a detached attachment changes nothing
 
@@ -376,7 +406,8 @@ Hello { room_token, member_id: Option<MemberId>, kind: AttachmentKind }
 Welcome { member_id, attachment, snapshot: RoomSnapshot }
 ```
 
-`Hello` is idempotent: sending it twice is harmless, which is what makes reconnection dull.
+`Hello` is idempotent: sending it twice is harmless, which is what makes reconnection dull. A
+`member` the room still holds is honoured; one it does not is replaced with a fresh id (§8.5.2).
 There is no message log to replay, no sequence number to get wrong and no incremental
 catch-up to debug — the snapshot is the whole truth and it is small (a handful of members, a
 handful of playlist entries, and the last 200 chat lines from the room's ring buffer).
@@ -386,7 +417,7 @@ is stale.
 
 ### 8.9 The room says what happened, out loud
 
-A member going `Away`, coming back, or being removed puts **one line in the chat**. A room
+A member abandoning the room, coming back, or leaving puts **one line in the chat**. A room
 that narrates its own losses is far less confusing than one where somebody silently stops
 answering, and it costs nothing: the chat is already there.
 
@@ -396,7 +427,7 @@ A room's state is now fully described: members with their ids, names and source 
 playlist with each entry's content reference and feature track; the chat ring. All of it is
 `Serialize`, written to one file per room, **and the store is an optimization rather than the
 truth.** On a coordinator restart rooms are reloaded and members keep their place by
-presenting their ids. If the file is missing, stale or unreadable, the room comes back empty
+presenting their ids — which is the same path a power cut takes, so it is exercised either way. If the file is missing, stale or unreadable, the room comes back empty
 and everybody re-joins — which has to work regardless, because it is what happens the first
 time anybody joins.
 
@@ -457,10 +488,13 @@ deterministic simulation over a fake clock:
    fresh alignment.
 10. **A frame from a detached attachment never changes room state** (§8.7), and a late pong never
     undoes a deliberate leave.
-11. **`Away` is never eligible to lead**, and a leader whose last attachment drops is replaced
+11. **`Abandoned` is never eligible to lead**, and a leader whose last attachment drops is replaced
     without waiting for the grace window.
-12. **Grace expiry removes exactly once**: no double removal, no resurrection, and a `MemberId`
-    presented after expiry joins as somebody new.
+12. **Only leaving shortens the roster.** No sequence of disconnections, however long, removes
+    anybody.
+13. **A room ends exactly once, and only when nobody is reachable.** One member returning
+    inside `SETTLE` saves it for everybody; an id from a wiped or foreign room is never
+    honoured.
 
 ---
 

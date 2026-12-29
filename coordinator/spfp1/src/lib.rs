@@ -9,6 +9,10 @@
 //! returns. The coordinator never computes features (its members send them already
 //! computed); it only correlates them.
 
+pub mod correlate;
+
+pub use correlate::{CorrelationMatch, correlate};
+
 /// The algorithm identifier that travels on the wire.
 pub const ALGORITHM_ID: &str = "SPFP1";
 

@@ -134,7 +134,7 @@ fn a_snapshot_round_trips_whole() {
         members: vec![MemberInfo {
             id: me.clone(),
             name: "Marco".to_string(),
-            presence: Presence::Away,
+            presence: Presence::Abandoned,
             has_agent: false,
             score: 118.5,
             rtt_ms: 28.0,
@@ -173,7 +173,7 @@ fn a_snapshot_round_trips_whole() {
         },
         chat: vec![ChatLine {
             from: None,
-            text: "room.memberAway".to_string(),
+            text: "room.memberAbandoned".to_string(),
             at: WireTime(1_767_000_000_000),
         }],
         now: WireTime(1_767_000_000_001),
@@ -186,7 +186,7 @@ fn a_snapshot_round_trips_whole() {
 
 #[test]
 fn presence_and_holding_keep_their_spelling() {
-    assert_eq!(to_value(&Presence::Away), json!("Away"));
+    assert_eq!(to_value(&Presence::Abandoned), json!("Abandoned"));
     assert_eq!(to_value(&Holding::NeedsAlignment), json!("NeedsAlignment"));
     assert_eq!(to_value(&Rejection::Superseded), json!("Superseded"));
     assert_eq!(

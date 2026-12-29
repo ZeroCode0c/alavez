@@ -96,6 +96,20 @@ Lo mismo vale para quien esté llenando el búfer: que un seguidor se atasque no
 todos. Sólo el miembro cuyo reloj sigue la sala puede detenerla, y si se atasca lo
 bastante, la sala elige a otro y sigue.
 
+## Una sala termina cuando todos la han abandonado
+
+No hay quien cierre una sala ni quien tenga que quedarse despierto para mantenerla abierta.
+Dura mientras quede alguien localizable dentro, y se limpia —playlist incluida— en cuanto no
+queda nadie.
+
+Así que reiniciar una sala es que todos se vayan yendo y que alguien haga una nueva. No lo
+decide un dueño, no hace falta un líder para ello, y no hay política de caducidad que ajustar.
+Irse es un botón y te quita de la lista; estar ilocalizable no lo es, y te guarda el sitio
+mientras la sala dure, así que un apagón no te cuesta más que el rato que estuviste fuera.
+
+Una sala nueva es nueva de verdad: el enlace de anoche no la abre, y la identidad de anoche no
+es la tuya en ella.
+
 ## El color dice de quién es el problema
 
 La disponibilidad se ve en el contorno de cada entrada, y el color codifica **de quién es el

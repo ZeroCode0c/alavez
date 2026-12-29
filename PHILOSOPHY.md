@@ -92,6 +92,19 @@ The same applies to a member who is buffering: one follower stalling does not fr
 everybody. Only the member whose clock the room follows can hold it up, and if it stalls
 for long enough the room elects somebody else and carries on.
 
+## A room ends when everybody has abandoned it
+
+There is nobody to close a room and nobody who has to stay awake to keep it open. It lasts
+while anybody in it is still reachable, and is wiped — playlist and all — once nobody is.
+
+So restarting a room is everybody drifting off and somebody then making a new one. No owner
+decides it, no leader is needed for it, and no timeout policy has to be tuned. Leaving is a
+button and takes you off the list; being unreachable is not, and keeps your place for as long
+as the room lasts, so a power cut costs you nothing but the time you were away.
+
+A new room is genuinely new: last night's link does not open it, and last night's identity is
+not yours in it.
+
 ## Colour says whose problem it is
 
 Availability is shown by the outline of each playlist entry, and the colour encodes

@@ -254,7 +254,141 @@ meant minting a second identity) and the measured 403 on `/Items/{id}`.
 
 ---
 
-## 8. What is ported, what is dropped
+## 8. Presence: leaving, dropping out and coming back
+
+Ghost members — somebody listed who is not there, somebody listed twice, somebody who
+refreshed the page and lost their place — all come from one mistake: **treating a socket as
+if it were a person**. Here that would be worse than in the fork, because one person has two
+connections, the room in the browser and the agent next to mpv. The fork hit exactly this
+and showed the person twice (its open issue #7).
+
+### 8.1 A member is a person; connections are attachments
+
+```rust
+pub struct Member {
+    id: MemberId,                       // minted once, kept by the client
+    name: String,
+    source: SourceState,
+    attachments: Attachments,           // the room, the agent, either, or neither
+}
+
+pub struct AttachmentId(u64);           // a new one per connection, never reused
+
+pub enum AttachmentKind { Room, Agent }
+```
+
+A `MemberId` is minted on first join and kept by the client (the browser in its local
+storage, the agent in its config). Reconnecting presents it; a second browser tab of the same
+person **replaces that person's `Room` attachment** instead of creating a member. Showing up
+twice is not a bug to fix later, it is a shape the types do not have.
+
+### 8.2 Presence is derived, never a flag
+
+```rust
+pub enum Presence {
+    Here { since: Instant },     // at least one live attachment
+    Away { since: Instant },     // none, still inside the grace window
+    Gone,                        // grace expired: out of the room
+}
+```
+
+`Presence` is computed from `attachments`, never stored. A boolean somebody has to remember
+to clear is precisely how a ghost is born; a derived value cannot go stale.
+
+### 8.3 Two axes, and conflating them is the confusion
+
+| | Agent attached | Agent not attached |
+| --- | --- | --- |
+| **Room attached** | watching | in the room, mpv closed |
+| **Room not attached** | watching, not looking at the room | reconnecting, or gone |
+
+Both middle cells are **normal**, and the fork would have drawn them as broken. Presence
+("is the person attached at all") and readiness ("can they play this entry", which is
+`SourceState`) are different questions, and the room says which is which in words: *mpv
+cerrado* is not *desconectado*.
+
+### 8.4 Liveness: every connection, not only the leader's
+
+The leader's 1 s heartbeat is about timing, not about being alive, and a yanked network cable
+can leave a TCP socket open for minutes. So the coordinator pings **every** attachment every
+10 s and closes one that has not ponged in 25 s. Closing detaches; detaching recomputes
+presence. There is no separate "mark offline" path that could be forgotten.
+
+### 8.5 Dropping out is not leaving
+
+- **Leaving is deliberate and immediate.** A `Leave` message removes the member at once, with
+  no grace. A late pong afterwards does not bring it back: the member is gone from the room,
+  so there is nothing to bring back to.
+- **Dropping out is an accident and is forgiven.** Losing the last attachment makes the member
+  `Away` for a **90 s grace window** — long enough for a wifi hiccup, a closed lid or a page
+  reload, short enough that a room does not carry phantoms through a whole film. It stays in
+  the member list, shown as *reconectando*.
+- **Closing the tab is dropping out, not leaving.** Getting this backwards is what makes a
+  room either lose people who refreshed or accumulate ghosts of people who went to bed.
+
+**Reconnecting inside the window keeps everything**: the name, the place in the room and —
+this is what makes it worth doing — the `SourceState`, so coming back does not cost a fresh
+30-second alignment.
+
+When the window expires the member becomes `Gone` and is removed, exactly once. A client that
+presents a `MemberId` the room no longer holds is not a zombie to resurrect: it is a new join
+that happens to know an old name. The id is a claim, and the room either honours it or mints
+a new one.
+
+### 8.6 A leader that drops out does not get the grace
+
+An `Away` member cannot lead: it cannot send heartbeats. If the leader's last attachment goes
+away, detaching triggers an **immediate** re-evaluation rather than waiting for the 2.5 s
+heartbeat timeout, and certainly not the 90 s grace — the room would be stalled the whole
+time. The leader is replaced at once; if the member comes back inside the window it rejoins
+as an ordinary follower, and the demotion cooldown keeps the lead from bouncing straight back
+to somebody whose network just proved itself unreliable.
+
+### 8.7 A message from a detached attachment changes nothing
+
+Every frame carries its `AttachmentId`, and a frame from an attachment that is no longer the
+member's current one of that kind is dropped in the `else` arm. This is the same discipline as
+§5.3: the stale heartbeat of a socket that died two seconds ago cannot move the room's
+position, and a reconnect never has to race the reaping of the connection it replaces.
+
+### 8.8 Coming back asks, it does not replay
+
+```rust
+// client → coordinator, the first frame on any connection
+Hello { room_token, member_id: Option<MemberId>, kind: AttachmentKind }
+// coordinator → client
+Welcome { member_id, attachment, snapshot: RoomSnapshot }
+```
+
+`Hello` is idempotent: sending it twice is harmless, which is what makes reconnection dull.
+There is no message log to replay, no sequence number to get wrong and no incremental
+catch-up to debug — the snapshot is the whole truth and it is small (a handful of members, a
+handful of playlist entries, and the last 200 chat lines from the room's ring buffer).
+
+The client's time sync restarts in greedy mode on reconnect, because its round-trip estimate
+is stale.
+
+### 8.9 The room says what happened, out loud
+
+A member going `Away`, coming back, or being removed puts **one line in the chat**. A room
+that narrates its own losses is far less confusing than one where somebody silently stops
+answering, and it costs nothing: the chat is already there.
+
+### 8.10 What this settles about persistence
+
+A room's state is now fully described: members with their ids, names and source states; the
+playlist with each entry's content reference and feature track; the chat ring. All of it is
+`Serialize`, written to one file per room, **and the store is an optimization rather than the
+truth.** On a coordinator restart rooms are reloaded and members keep their place by
+presenting their ids. If the file is missing, stale or unreadable, the room comes back empty
+and everybody re-joins — which has to work regardless, because it is what happens the first
+time anybody joins.
+
+So `RoomState` is serializable from the start, and nothing depends on it having been saved.
+
+---
+
+## 9. What is ported, what is dropped
 
 **Ported almost literally** (~1 400 lines of C# → Rust):
 
@@ -284,7 +418,7 @@ checkout and becomes its own package, which is what its `tsconfig` has been aski
 
 ---
 
-## 9. Invariants worth testing
+## 10. Invariants worth testing
 
 `core` being pure makes these assertions, not aspirations. Candidates for property tests and a
 deterministic simulation over a fake clock:
@@ -301,15 +435,21 @@ deterministic simulation over a fake clock:
 6. **A correlation result is applied only to the content and epoch it was computed for** (§5.3).
 7. **The spec's test vectors**: SPQH1's three sizes and SPFP1's 440 Hz envelope, already in the spec
    with tolerances.
+8. **A member is never listed twice**, however many times it reconnects, from however many tabs,
+   and whichever of its two attachments arrives first.
+9. **Reconnecting inside the grace window keeps the `SourceState`**: coming back never costs a
+   fresh alignment.
+10. **A frame from a detached attachment never changes room state** (§8.7), and a late pong never
+    undoes a deliberate leave.
+11. **`Away` is never eligible to lead**, and a leader whose last attachment drops is replaced
+    without waiting for the grace window.
+12. **Grace expiry removes exactly once**: no double removal, no resurrection, and a `MemberId`
+    presented after expiry joins as somebody new.
 
 ---
 
-## 10. Open questions
+## 11. Open questions
 
-- **Does the room survive a restart?** Today group state is pure memory and dies with Jellyfin. A
-  single-file store (one JSON per room, or SQLite) would let a coordinator restart mid-film without
-  everybody re-joining. Worth deciding before the state machine is written, because it decides
-  whether `RoomState` has to be serializable.
 - **One coordinator or one per room?** A single daemon holding every room is simplest. A
   room-per-process would isolate failures but complicates the registry and the tokens.
 - **Subtitles** (issue #3) stop being a problem: mpv renders ASS with attached fonts natively. The

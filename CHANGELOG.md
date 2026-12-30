@@ -22,6 +22,9 @@ All notable changes to this project are documented here. The format follows
   the only thing a stranger can ask of it.
 - `web`: the room itself — the playlist, who holds what, the chat and the controls. It plays
   nothing: there is no `<video>`, no `<audio>` and no `<canvas>` in the bundle.
+- A flake: `nix run github:ZeroCode0c/alavez` is the coordinator with the room inside it,
+  `#agent` is the local half, and `nixosModules.default` is the coordinator as a service --
+  bound to this machine by default, because a room token is the whole of membership.
 - `agent`: the local half of a member. It holds the files, holds `mpv`, and obeys the room.
   It decides nothing: it never pauses the room, never waits for anybody and never picks what
   plays.

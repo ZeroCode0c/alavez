@@ -43,7 +43,34 @@ Tres piezas en un repositorio, publicadas juntas:
 
 ## Instalación
 
-Todavía no. No hay nada que instalar.
+Con Nix, desde este repositorio:
+
+```sh
+# El coordinador, con la sala servida desde dentro. Un puerto, nada de medios.
+nix run github:ZeroCode0c/alavez
+
+# La mitad local: los archivos, mpv, y nada que decida.
+nix run github:ZeroCode0c/alavez#agent -- watch <enlace> --file <tu copia>
+```
+
+En NixOS, como servicio:
+
+```nix
+{
+  inputs.alavez.url = "github:ZeroCode0c/alavez";
+
+  # en tu configuración
+  imports = [ inputs.alavez.nixosModules.default ];
+  services.alavez.enable = true;          # 127.0.0.1:8347 por defecto, a propósito
+  environment.systemPackages = [ inputs.alavez.packages.${system}.alavez-agent ];
+}
+```
+
+**Lee [`SECURITY.md`](SECURITY.md) antes de atarlo a algo que alcance un desconocido.** El
+token de una sala es toda la pertenencia: no hay cuentas ni a quién pedirle permiso.
+
+Sin Nix, construye las tres piezas como cuenta [Desarrollo](#desarrollo). No hay release ni
+paquete en ningún otro sitio todavía.
 
 ## Desarrollo
 

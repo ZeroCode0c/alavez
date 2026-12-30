@@ -22,3 +22,7 @@ config.local.*
 *.swp
 .idea/
 .vscode/settings.json
+
+# Nix
+result
+result-*

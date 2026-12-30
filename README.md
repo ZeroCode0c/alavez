@@ -40,7 +40,34 @@ Three pieces in one repository, released together:
 
 ## Install
 
-Not yet. There is nothing to install.
+With Nix, from this repository:
+
+```sh
+# The coordinator, with the room served from inside it. One port, no media.
+nix run github:ZeroCode0c/alavez
+
+# The local half: the files, mpv, and nothing it decides.
+nix run github:ZeroCode0c/alavez#agent -- watch <invite link> --file <your copy>
+```
+
+On NixOS, as a service:
+
+```nix
+{
+  inputs.alavez.url = "github:ZeroCode0c/alavez";
+
+  # in your configuration
+  imports = [ inputs.alavez.nixosModules.default ];
+  services.alavez.enable = true;          # 127.0.0.1:8347 by default, deliberately
+  environment.systemPackages = [ inputs.alavez.packages.${system}.alavez-agent ];
+}
+```
+
+**Read [`SECURITY.md`](SECURITY.md) before binding it to anything a stranger can reach.** A
+room token is the whole of membership: there are no accounts and nobody to ask.
+
+Without Nix, build the three pieces as [Development](#development) describes. There is no
+release and no package anywhere else yet.
 
 ## Development
 

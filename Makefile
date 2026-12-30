@@ -1,5 +1,5 @@
 # alavez — see CONTRIBUTING.md
-.PHONY: help check test fmt fmt-check lint build clean \
+.PHONY: help check test fmt fmt-check lint build clean nix \
 	check-coordinator check-web check-agent corpus
 
 help:
@@ -10,6 +10,7 @@ help:
 	@echo "lint       clippy, warnings are errors"
 	@echo "corpus     regenerate the wire corpus from serde itself"
 	@echo "build      build the coordinator"
+	@echo "nix        build the three Nix packages"
 	@echo "clean      remove build output"
 
 check: check-coordinator check-web check-agent
@@ -52,6 +53,11 @@ lint:
 
 build:
 	cd coordinator && cargo build --release
+
+# What `nix run github:ZeroCode0c/alavez` builds, from the working copy. Not part of `check`:
+# it builds the same code a second time, from scratch, which the CI already does once.
+nix:
+	nix build .#alavez .#alavez-agent .#alavez-web --no-link --print-out-paths
 
 clean:
 	cd coordinator && cargo clean

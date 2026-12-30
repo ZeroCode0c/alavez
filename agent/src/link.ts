@@ -10,6 +10,13 @@
  * `?room=<token>` in the query -- so the link beside the room's "copy" button, the one a
  * person is actually given, was refused by the one piece that needs it most. Both are read
  * now; the path is the one to write down.
+ *
+ * And there is a third spelling of that same one link, `alavez://watch?url=<the invite link>`,
+ * which exists because a browser cannot run a command. Without it the only way in was to copy
+ * the link out of the room and type `alavez-agent watch` in front of it in a terminal -- a
+ * problem the Jellyfin fork this project replaced had already solved with a scheme handler,
+ * and which was lost on the way here. The wrapper's whole job is to disappear: it must read as
+ * exactly the room it wraps.
  */
 
 export interface RoomLink {
@@ -34,10 +41,34 @@ const tokenInPath = (pathname: string): string => {
 };
 
 /**
+ * The invite link inside `alavez://watch?url=...`, as the desktop hands it over.
+ *
+ * Both `alavez://watch?...` and `alavez:watch?...` are accepted: the first puts `watch` in the
+ * host and the second in the path, and nobody writing one out should have to know which. The
+ * action is checked rather than ignored, because `alavez://` is a door anything on the web can
+ * knock on and the agent should refuse what it does not understand instead of guessing.
+ */
+const unwrapHandover = (url: URL, input: string): string => {
+    const action = (url.host !== '' ? url.host : url.pathname).replace(/^\/+|\/+$/g, '');
+    if (action !== 'watch') {
+        throw new Error(`${input} is not a room link: alavez://${action} is not something this does`);
+    }
+    const inner = url.searchParams.get('url')?.trim() ?? '';
+    if (inner === '') throw new Error(`${input} is not a room link: it wraps no link`);
+    // A wrapper around a wrapper would recurse, and a page could hand one over, so it stops here
+    // rather than one level further down.
+    if (/^alavez:/i.test(inner)) {
+        throw new Error(`${input} is not a room link: it wraps another alavez:// link`);
+    }
+    return inner;
+};
+
+/**
  * Reads an invite link.
  *
  * `http://` and `https://` are accepted and turned into `ws://` and `wss://`, because what a
- * person copies out of a browser is an address, not a scheme they chose.
+ * person copies out of a browser is an address, not a scheme they chose. `alavez://` is the
+ * same link with a wrapper the desktop can route, and is unwrapped and read again.
  */
 export function parseRoomLink(input: string): RoomLink {
     let url: URL;
@@ -46,6 +77,7 @@ export function parseRoomLink(input: string): RoomLink {
     } catch {
         throw new Error(`${input} is not a URL`);
     }
+    if (url.protocol === 'alavez:') return parseRoomLink(unwrapHandover(url, input));
     const secure = url.protocol === 'wss:' || url.protocol === 'https:';
     if (!['ws:', 'wss:', 'http:', 'https:'].includes(url.protocol)) {
         throw new Error(`${input} is not a room link: ${url.protocol} is not one of ws, wss, http, https`);

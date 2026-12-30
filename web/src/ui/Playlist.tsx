@@ -9,6 +9,7 @@ import { Frame } from './NowPlaying.js';
 import { PlayIcon, PlusIcon } from './icons.js';
 import { clockText } from '../room/playback.js';
 import { canPlay, describeAvailability, matchedCopy } from '../room/availability.js';
+import { agentLink } from '../room/agent-link.js';
 import type { Actions } from './actions.js';
 import type { Speaker } from '../i18n/index.js';
 import type { EntryId, MemberId } from '../wire/ids.js';
@@ -72,11 +73,18 @@ export const Playlist = ({
             {/* The room cannot open a file and will not pretend to: mpv is the agent's, on your
                 machine, and the browser never sees a path until the agent sends one. Which is
                 why saying so is not enough -- a disabled button with no way to enable it is the
-                same dead end the front page used to be, so here is the command, with this
-                room's own link already in it. */}
+                same dead end the front page used to be, so here is the way out of it, with this
+                room's own link already in it.
+                The button is first because it is the answer for nearly everybody; the command
+                stays underneath because a custom scheme that nothing has registered does
+                nothing at all, silently, and that must not look like the room being broken. */}
             {hasAgent ? null : (
                 <p class="add__how">
                     {t('playlist.agent.how')}
+                    <a class="add__open" href={agentLink(inviteUrl)}>
+                        {t('playlist.agent.open')}
+                    </a>
+                    <span class="add__nothing">{t('playlist.agent.nothingHappened')}</span>
                     <code>alavez-agent watch {inviteUrl}</code>
                 </p>
             )}

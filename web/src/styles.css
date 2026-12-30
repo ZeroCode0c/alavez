@@ -709,6 +709,31 @@ input:focus-visible {
     line-height: 1.6;
 }
 
+/* The button that hands this room over to the agent. An anchor and not a <button>, because
+   what it does is navigate to an alavez:// link and that is the browser's job, not ours. */
+.add__open {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 40px;
+    margin-top: 8px;
+    border-radius: var(--radius-small);
+    border: 1px solid var(--line);
+    background: var(--well);
+    color: var(--ink);
+    font-size: 13.5px;
+    text-decoration: none;
+}
+
+/* What to read when pressing it did nothing, which is what an unregistered scheme does.
+   Smaller and dimmer than the line above it: it is for the few, not for everybody. */
+.add__nothing {
+    display: block;
+    margin-top: 8px;
+    color: var(--ink-faint);
+    font-size: 12px;
+}
+
 .add__how code {
     display: block;
     margin-top: 6px;

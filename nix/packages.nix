@@ -14,6 +14,8 @@
 , nodejs_24 ? pkgs.nodejs_24
 , ffmpeg-headless ? pkgs.ffmpeg-headless
 , mpv ? pkgs.mpv
+, zenity ? pkgs.zenity
+, desktop-file-utils ? pkgs.desktop-file-utils
 }:
 let
   version = "0.1.0";
@@ -100,6 +102,10 @@ rec {
      No build step and no bundler. Its only dependencies are the type checker and the types,
      both of which are for the repository rather than for running it: Node strips the types
      itself, so what ships is the source.
+
+     It also installs a desktop entry, which is the only part of this project that has to be
+     registered with the desktop rather than merely put on a path: it is what makes the button
+     in the room open the agent instead of a terminal.
   */
   alavez-agent = stdenvNoCC.mkDerivation {
     pname = "alavez-agent";
@@ -108,7 +114,7 @@ rec {
     src = sourceOf [ "agent" ];
     sourceRoot = "source/agent";
 
-    nativeBuildInputs = [ makeWrapper ];
+    nativeBuildInputs = [ makeWrapper desktop-file-utils ];
     dontBuild = true;
 
     installPhase = ''
@@ -116,14 +122,35 @@ rec {
       mkdir -p $out/lib/alavez-agent
       cp -r src i18n package.json $out/lib/alavez-agent/
 
-      # ffmpeg and mpv are how it reads a duration, a fingerprint and a frame, and how it
-      # plays anything at all. Wrapped in rather than left to the person's PATH: the agent
-      # asks for each of them and says so when one is missing, and on this system it is not.
+      # ffmpeg, mpv and a file dialog are how it reads a duration, a fingerprint and a frame,
+      # how it plays anything at all, and how it asks which copy you have. Wrapped in rather
+      # than left to the person's PATH: the agent asks for each of them and says so when one
+      # is missing, and on this system it is not.
+      #
+      # The dialog used to be the hole in that sentence. `media/pick.ts` tries zenity, qarma,
+      # kdialog and yad and gives up with "no file dialog here; type a path instead" when it
+      # finds none -- so on a machine with none of the four installed, the one thing a member
+      # has to do, hand over their copy, had no window at all. It worked here by luck, because
+      # yad happened to be in the system profile. zenity is the one closed over because it is
+      # the lightest of the four to carry: on top of what the agent already pulls in it adds
+      # some 253 MB, against 431 for yad (which drags webkitgtk behind it) and 987 for kdialog
+      # (Qt and the KDE frameworks). It is also first in that list, so it is the one that
+      # answers, and every machine therefore gets the same dialog.
       makeWrapper ${lib.getExe nodejs_24} $out/bin/alavez-agent \
         --add-flags $out/lib/alavez-agent/src/main.ts \
         --set-default ALAVEZ_FFMPEG ${lib.getExe' ffmpeg-headless "ffmpeg"} \
         --set-default ALAVEZ_FFPROBE ${lib.getExe' ffmpeg-headless "ffprobe"} \
-        --prefix PATH : ${lib.makeBinPath [ mpv ]}
+        --prefix PATH : ${lib.makeBinPath [ mpv zenity ]}
+
+      # The desktop entry that claims `alavez://`, so the button in the room can start all of
+      # this and nobody has to open a terminal to join a room. Its Exec is rewritten to the
+      # absolute path of the wrapper installed just above, so the handover does not depend on
+      # the desktop session's PATH containing the profile -- which is exactly the kind of thing
+      # that fails silently, since a scheme nothing answers does nothing and says nothing.
+      install -Dm644 desktop/alavez.desktop $out/share/applications/alavez.desktop
+      substituteInPlace $out/share/applications/alavez.desktop \
+        --replace-fail "Exec=alavez-agent " "Exec=$out/bin/alavez-agent "
+      desktop-file-validate $out/share/applications/alavez.desktop
       runHook postInstall
     '';
 

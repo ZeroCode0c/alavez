@@ -1,0 +1,20 @@
+[Desktop Entry]
+Type=Application
+Name=alavez
+Comment=Join an alavez room and bring your own copies
+Comment[es]=Entrar en una sala de alavez con tus propias copias
+# Terminal=false, and no helper that hunts down a terminal emulator either. The Jellyfin fork
+# this mechanism comes from needed one -- its client asked on the terminal which copy to play,
+# and it could not say Terminal=true because glib then falls back to xterm, which is often
+# absent or broken, so the handover died without a window and without a word. None of that is
+# true here. The agent reads a line from stdin when there is one and carries on when there is
+# not, the file dialog is the desktop's own, and mpv -- started with --force-window=yes -- is
+# the window the person actually looks at. Launched from here, with no tty at all, it joins the
+# room and stays.
+Exec=alavez-agent watch %u
+Terminal=false
+# Nobody opens a room from the applications menu: a room is a link somebody sent you, and this
+# entry exists only to be the thing that link is routed to.
+NoDisplay=true
+MimeType=x-scheme-handler/alavez;
+Categories=AudioVideo;Player;

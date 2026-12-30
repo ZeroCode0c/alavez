@@ -902,6 +902,16 @@
     "name": "Holding/\"Aligned\""
   },
   {
+    "json": "DurationMismatch",
+    "kind": "piece",
+    "name": "Holding/\"DurationMismatch\""
+  },
+  {
+    "json": "AlignmentFailed",
+    "kind": "piece",
+    "name": "Holding/\"AlignmentFailed\""
+  },
+  {
     "json": "initial",
     "kind": "piece",
     "name": "LeaderChangeReason/Initial"

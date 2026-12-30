@@ -40,6 +40,18 @@ pub enum Holding {
     Aligning,
     /// Their copy has been correlated and maps onto the content timeline.
     Aligned,
+    /// Its duration is nothing like the entry's, so it is not the same content.
+    ///
+    /// Listed rather than left out. A holder that simply vanished told the person nothing
+    /// about why the file they picked was not taken, which is the one case where they can
+    /// actually do something — find the right file — and so the one case worth saying out
+    /// loud. A client must still treat this as *not holding the entry* when it works out whose
+    /// problem the entry is.
+    DurationMismatch,
+    /// The audio could not be correlated after every attempt.
+    ///
+    /// Also listed, for the same reason, and also not a holder for the purpose of colour.
+    AlignmentFailed,
 }
 
 /// One member of a room.

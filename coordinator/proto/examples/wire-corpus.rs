@@ -534,6 +534,8 @@ fn main() {
         Holding::NeedsAlignment,
         Holding::Aligning,
         Holding::Aligned,
+        Holding::DurationMismatch,
+        Holding::AlignmentFailed,
     ] {
         let name = format!("Holding/{}", serde_json::to_value(holding).unwrap());
         case(&mut out, "piece", &name, &holding);

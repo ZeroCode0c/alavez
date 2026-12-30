@@ -171,13 +171,11 @@ impl Entry {
         let mut holders: Vec<Holder> = self
             .holders
             .iter()
-            .filter_map(|(member, held)| {
-                held.state.to_wire().map(|holding| Holder {
-                    member: member.clone(),
-                    holding,
-                    map: held.state.map(),
-                    path: held.path.clone(),
-                })
+            .map(|(member, held)| Holder {
+                member: member.clone(),
+                holding: held.state.to_wire(),
+                map: held.state.map(),
+                path: held.path.clone(),
             })
             .collect();
         holders.sort_by(|a, b| a.member.cmp(&b.member));

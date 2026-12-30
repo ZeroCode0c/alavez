@@ -8,7 +8,7 @@
 import { Frame } from './NowPlaying.js';
 import { PlayIcon, PlusIcon } from './icons.js';
 import { clockText } from '../room/playback.js';
-import { describeAvailability, matchedCopy } from '../room/availability.js';
+import { canPlay, describeAvailability, matchedCopy } from '../room/availability.js';
 import type { Actions } from './actions.js';
 import type { Speaker } from '../i18n/index.js';
 import type { EntryId, MemberId } from '../wire/ids.js';
@@ -109,6 +109,19 @@ const Row = ({ entry, index, last, members, me, playing, speaker, actions }: Row
                  */}
                 {copy.path === null ? (
                     <span class="entry__path entry__path--missing">{t('playlist.sittingOut')}</span>
+                ) : copy.holding !== null && !canPlay(copy.holding) ? (
+                    /*
+                     * The file was picked and refused. Saying which file and why is the whole
+                     * reason a refused copy is still listed: it is the one case where the
+                     * person can do something, namely find the right file.
+                     */
+                    <span class="entry__path entry__path--refused" title={copy.path}>
+                        {t(
+                            copy.holding === 'DurationMismatch'
+                                ? 'playlist.notThisFilm'
+                                : 'playlist.couldNotAlign',
+                        )}
+                    </span>
                 ) : (
                     <span class="entry__path" title={copy.path}>
                         {copy.path}

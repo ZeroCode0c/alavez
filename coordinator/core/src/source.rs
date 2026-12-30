@@ -131,13 +131,18 @@ impl SourceState {
 
     /// The wire projection.
     #[must_use]
-    pub fn to_wire(&self) -> Option<Holding> {
+    pub fn to_wire(&self) -> Holding {
         match self {
-            Self::Exact => Some(Holding::Exact),
-            Self::NeedsAlignment { .. } => Some(Holding::NeedsAlignment),
-            Self::Aligning { .. } => Some(Holding::Aligning),
-            Self::Aligned { .. } => Some(Holding::Aligned),
-            Self::Incompatible { .. } => None,
+            Self::Exact => Holding::Exact,
+            Self::NeedsAlignment { .. } => Holding::NeedsAlignment,
+            Self::Aligning { .. } => Holding::Aligning,
+            Self::Aligned { .. } => Holding::Aligned,
+            Self::Incompatible {
+                reason: IncompatibleReason::DurationMismatch,
+            } => Holding::DurationMismatch,
+            Self::Incompatible {
+                reason: IncompatibleReason::AlignmentFailed,
+            } => Holding::AlignmentFailed,
         }
     }
 
@@ -428,6 +433,18 @@ mod tests {
         };
         assert!(!state.can_lead());
         assert!(state.map().is_none());
-        assert!(state.to_wire().is_none());
+    }
+
+    #[test]
+    fn an_incompatible_copy_says_why_instead_of_disappearing() {
+        // It used to map to None, so the holder was simply left out of the entry and the
+        // person was told nothing about why the file they picked was not taken — the one case
+        // where they can actually do something about it.
+        for (reason, holding) in [
+            (IncompatibleReason::DurationMismatch, Holding::DurationMismatch),
+            (IncompatibleReason::AlignmentFailed, Holding::AlignmentFailed),
+        ] {
+            assert_eq!(SourceState::Incompatible { reason }.to_wire(), holding);
+        }
     }
 }

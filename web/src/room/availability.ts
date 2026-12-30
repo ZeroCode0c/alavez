@@ -25,6 +25,20 @@
 import type { MemberId } from '../wire/ids.js';
 import type { EntryInfo, Holding, MemberInfo, SourceMap } from '../wire/types.js';
 
+/**
+ * Whether a holder can actually play the entry.
+ *
+ * A holder whose copy was refused is **listed** — so the person can be told why the file they
+ * picked was not taken, which is the one case where they can do something about it — but it is
+ * not a holder for any purpose that counts. Mistaking "listed" for "holds it" would paint an
+ * entry green while somebody in the room cannot play a frame of it.
+ */
+export const canPlay = (holding: Holding): boolean =>
+    holding === 'Exact' ||
+    holding === 'NeedsAlignment' ||
+    holding === 'Aligning' ||
+    holding === 'Aligned';
+
 /** Whose problem an entry is. The outline's colour is a presentation of this and nothing else. */
 export type Whose = 'you' | 'them' | 'nobody';
 
@@ -86,14 +100,16 @@ export const describeAvailability = (
     members: readonly MemberInfo[],
     me: MemberId | null,
 ): Availability => {
-    const holding = new Set(entry.Holders.map((h) => h.Member));
+    const holding = new Set(
+        entry.Holders.filter((h) => canPlay(h.Holding)).map((h) => h.Member),
+    );
     // A holder who has since left the room is not a member any more, so it cannot be counted
     // towards "everybody has it". The roster is what decides who "everybody" is.
     const holders = members.filter((m) => holding.has(m.Id));
     const missing = members.filter((m) => !holding.has(m.Id));
     const youHold = me !== null && holding.has(me);
     const onlyYou = youHold && holders.length === 1;
-    const dashed = entry.Holders.some((h) => h.Holding !== 'Exact');
+    const dashed = entry.Holders.some((h) => canPlay(h.Holding) && h.Holding !== 'Exact');
     const pending = entry.Holders.filter(
         (h) => h.Holding === 'NeedsAlignment' || h.Holding === 'Aligning',
     ).length;

@@ -155,3 +155,43 @@ describe('the copy you matched', () => {
         expect(matchedCopy(entry(1, [holder(2)]), who(1)).path).toBeNull();
     });
 });
+
+describe('a copy the room refused', () => {
+    const refused = (holding: 'DurationMismatch' | 'AlignmentFailed') =>
+        entry(1, [holder(1), { ...holder(2), Holding: holding }]);
+
+    it('is listed, so the person can be told why their file was not taken', () => {
+        // It used to vanish from Holders entirely, which told them nothing at all.
+        expect(refused('DurationMismatch').Holders).toHaveLength(2);
+        expect(matchedCopy(refused('DurationMismatch'), who(2)).holding).toBe('DurationMismatch');
+        expect(matchedCopy(refused('DurationMismatch'), who(2)).path).not.toBeNull();
+    });
+
+    it('does not count as having it, however it is listed', () => {
+        for (const holding of ['DurationMismatch', 'AlignmentFailed'] as const) {
+            const seen = describeAvailability(
+                refused(holding),
+                [member(1), member(2)],
+                who(1),
+            );
+            expect(seen.whose, holding).toBe('them');
+            expect(OUTLINE[seen.whose], holding).toBe('yellow');
+        }
+    });
+
+    it('is red for the person whose own copy was refused', () => {
+        const seen = describeAvailability(
+            refused('AlignmentFailed'),
+            [member(1), member(2)],
+            who(2),
+        );
+        expect(seen.whose).toBe('you');
+        expect(OUTLINE[seen.whose]).toBe('red');
+    });
+
+    it('does not make the outline dashed, because it is not pending anything', () => {
+        expect(describeAvailability(refused('AlignmentFailed'), [member(1)], who(1)).dashed).toBe(
+            false,
+        );
+    });
+});

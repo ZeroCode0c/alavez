@@ -325,3 +325,34 @@ fn an_unnamed_room_is_null_and_naming_it_is_a_plain_frame() {
         json!({ "Type": "SetRoomName", "Data": { "Name": "Noche de cine" } })
     );
 }
+
+/// Every way a member can stand with respect to an entry, spelled out.
+///
+/// Two of these mean *not holding it*, and they are on the wire rather than left out so the
+/// person can be told why the file they picked was not taken.
+#[test]
+fn every_holding_is_a_plain_string_including_the_refusals() {
+    let spellings: Vec<_> = [
+        Holding::Exact,
+        Holding::NeedsAlignment,
+        Holding::Aligning,
+        Holding::Aligned,
+        Holding::DurationMismatch,
+        Holding::AlignmentFailed,
+    ]
+    .into_iter()
+    .map(|h| to_value(&h))
+    .collect();
+
+    assert_eq!(
+        spellings,
+        vec![
+            json!("Exact"),
+            json!("NeedsAlignment"),
+            json!("Aligning"),
+            json!("Aligned"),
+            json!("DurationMismatch"),
+            json!("AlignmentFailed"),
+        ]
+    );
+}

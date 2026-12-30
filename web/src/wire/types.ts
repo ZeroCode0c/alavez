@@ -23,7 +23,15 @@ import type {
 export type Presence = 'Here' | 'Abandoned';
 
 /** How a member stands with respect to one entry. */
-export type Holding = 'Exact' | 'NeedsAlignment' | 'Aligning' | 'Aligned';
+export type Holding =
+    | 'Exact'
+    | 'NeedsAlignment'
+    | 'Aligning'
+    | 'Aligned'
+    /** Their copy is not the same content: its duration is nothing like the entry's. */
+    | 'DurationMismatch'
+    /** Their copy could not be lined up by its audio, after every attempt. */
+    | 'AlignmentFailed';
 
 /** Why the room changed whose clock it follows. */
 export type LeaderChangeReason =

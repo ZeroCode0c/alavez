@@ -14,6 +14,7 @@
 , nodejs_24 ? pkgs.nodejs_24
 , ffmpeg-headless ? pkgs.ffmpeg-headless
 , mpv ? pkgs.mpv
+, zenity ? pkgs.zenity
 , desktop-file-utils ? pkgs.desktop-file-utils
 }:
 let
@@ -121,14 +122,25 @@ rec {
       mkdir -p $out/lib/alavez-agent
       cp -r src i18n package.json $out/lib/alavez-agent/
 
-      # ffmpeg and mpv are how it reads a duration, a fingerprint and a frame, and how it
-      # plays anything at all. Wrapped in rather than left to the person's PATH: the agent
-      # asks for each of them and says so when one is missing, and on this system it is not.
+      # ffmpeg, mpv and a file dialog are how it reads a duration, a fingerprint and a frame,
+      # how it plays anything at all, and how it asks which copy you have. Wrapped in rather
+      # than left to the person's PATH: the agent asks for each of them and says so when one
+      # is missing, and on this system it is not.
+      #
+      # The dialog used to be the hole in that sentence. `media/pick.ts` tries zenity, qarma,
+      # kdialog and yad and gives up with "no file dialog here; type a path instead" when it
+      # finds none -- so on a machine with none of the four installed, the one thing a member
+      # has to do, hand over their copy, had no window at all. It worked here by luck, because
+      # yad happened to be in the system profile. zenity is the one closed over because it is
+      # the lightest of the four to carry: on top of what the agent already pulls in it adds
+      # some 253 MB, against 431 for yad (which drags webkitgtk behind it) and 987 for kdialog
+      # (Qt and the KDE frameworks). It is also first in that list, so it is the one that
+      # answers, and every machine therefore gets the same dialog.
       makeWrapper ${lib.getExe nodejs_24} $out/bin/alavez-agent \
         --add-flags $out/lib/alavez-agent/src/main.ts \
         --set-default ALAVEZ_FFMPEG ${lib.getExe' ffmpeg-headless "ffmpeg"} \
         --set-default ALAVEZ_FFPROBE ${lib.getExe' ffmpeg-headless "ffprobe"} \
-        --prefix PATH : ${lib.makeBinPath [ mpv ]}
+        --prefix PATH : ${lib.makeBinPath [ mpv zenity ]}
 
       # The desktop entry that claims `alavez://`, so the button in the room can start all of
       # this and nobody has to open a terminal to join a room. Its Exec is rewritten to the

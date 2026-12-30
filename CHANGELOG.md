@@ -57,6 +57,12 @@ All notable changes to this project are documented here. The format follows
   for one -- started with no tty and stdin already at end of file, the agent joins and stays,
   because mpv is its window. The command stays visible under the button, because a scheme
   nothing has claimed does nothing at all and says nothing about it.
+- **The file dialog is no longer a matter of luck.** The agent asks for your copy with
+  zenity, qarma, kdialog or yad, whichever it finds, and on a machine with none of the four
+  it gave up with "no file dialog here; type a path instead" -- so the one thing a member has
+  to do had no window. It worked here only because `yad` happened to be in the system
+  profile. The Nix package now closes over `zenity`, the same way and for the same reason it
+  closes over `mpv`: it is the lightest of the four to carry, and the first one tried.
 - **A room can be made without `curl`.** `POST /api/rooms` was described as the one button
   that makes a room, was rate-limited and was tested -- and had no caller anywhere: not in
   the room, not in the agent, not in the README. So a coordinator you had just installed

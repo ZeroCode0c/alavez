@@ -247,6 +247,11 @@ export class RoomLink {
     }
 
     private greet(): void {
+        // Left before this opened. A browser aborts a handshake rather than finishing one it
+        // was told to close, so this is a guard and not an observed failure -- but announcing
+        // yourself in a room you have left is the one thing that must never happen, and it is
+        // cheaper to refuse here than to trust every socket implementation to agree.
+        if (this.phase === 'over') return;
         this.attempt = 0;
         this.phase = 'greeting';
         this.offered = recallMember(this.o.jar, this.o.token);

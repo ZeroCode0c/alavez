@@ -159,3 +159,92 @@ test('a socket that will not even be created is retried rather than thrown', asy
     assert.ok(tries >= 2, `tried ${tries} times`);
     connection.stop();
 });
+
+/**
+ * Leaving while the socket is still opening.
+ *
+ * `socket` was only set in the `open` listener, so for the few milliseconds a WebSocket takes
+ * to connect this object looked closed and was not. Pressing leave in that window closed
+ * nothing, the socket opened anyway, the agent announced itself -- and rejoined the room it
+ * had just left. The same blindness let a second `open()` build a second socket.
+ */
+test('leaving before the socket opens does not announce anything', () => {
+    const sockets: FakeSocket[] = [];
+    const connection = new Connection({
+        url: 'ws://host/ws',
+        logger: silentLogger,
+        create: () => {
+            const socket = fakeSocket();
+            sockets.push(socket);
+            return socket;
+        },
+    });
+    let opened = 0;
+    connection.on('open', () => {
+        opened++;
+        connection.send({
+            Type: 'Hello',
+            Data: { Room: 'tok', Member: null, Kind: 'Agent', Name: 'me' },
+        });
+    });
+
+    connection.open();
+    connection.stop();
+    sockets[0]?.open();
+
+    assert.equal(opened, 0, 'the agent announced itself in a room it had left');
+    assert.deepEqual(sockets[0]?.sent, [], 'nothing may be sent after leaving');
+    assert.equal(connection.isOpen, false);
+    assert.ok((sockets[0]?.closes ?? 0) >= 1, 'the socket that was still opening was not closed');
+});
+
+test('a socket still opening is not reopened on top of itself', () => {
+    const sockets: FakeSocket[] = [];
+    const connection = new Connection({
+        url: 'ws://host/ws',
+        logger: silentLogger,
+        create: () => {
+            const socket = fakeSocket();
+            sockets.push(socket);
+            return socket;
+        },
+    });
+
+    connection.open();
+    connection.open();
+    connection.open();
+    assert.equal(sockets.length, 1, 'one connection, one socket');
+
+    sockets[0]?.open();
+    assert.equal(connection.isOpen, true);
+    connection.open();
+    assert.equal(sockets.length, 1, 'an open connection is not opened again either');
+    connection.stop();
+});
+
+test('a socket that drops while still opening gives way to the next attempt', () => {
+    const sockets: FakeSocket[] = [];
+    const connection = new Connection({
+        url: 'ws://host/ws',
+        logger: silentLogger,
+        retryBaseMs: 1,
+        create: () => {
+            const socket = fakeSocket();
+            sockets.push(socket);
+            return socket;
+        },
+    });
+    let told = 0;
+    connection.on('closed', () => {
+        told++;
+    });
+
+    connection.open();
+    sockets[0]?.drop();
+    assert.equal(told, 1, 'a socket that never opened still counts as gone');
+
+    // The retry is on a timer; what matters here is that nothing is left blocking it.
+    connection.open();
+    assert.equal(sockets.length, 2, 'a dropped pending socket must not block the next one');
+    connection.stop();
+});

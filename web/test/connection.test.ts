@@ -318,6 +318,20 @@ describe('endings that are not worth retrying', () => {
         r.timers.advance(MAX_BACKOFF_MS * 10);
         expect(r.sockets).toHaveLength(1);
     });
+
+    // A browser aborts a handshake it was told to close rather than finishing one, so this is
+    // a socket no browser should produce. It is tested because the agent had the same shape of
+    // bug for real -- it left the room and rejoined it milliseconds later -- and the thing that
+    // must never happen is announcing yourself in a room you have left.
+    it('says nothing when a socket opens after leaving', () => {
+        const r = rig();
+        r.link.connect();
+        r.link.leave();
+        r.live().accept();
+        expect(r.live().of('Hello')).toHaveLength(0);
+        expect(r.link.state.phase).toBe('over');
+        expect(r.link.state.ending).toBe('left');
+    });
 });
 
 describe('an id the room does not know', () => {

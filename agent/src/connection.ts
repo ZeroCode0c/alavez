@@ -37,6 +37,15 @@ export interface WebSocketLike {
 
 export class Connection {
     private socket: WebSocketLike | null = null;
+    /**
+     * The socket that has been created but has not opened yet.
+     *
+     * Held because `socket` is only set once the socket is open, which left a window of a few
+     * milliseconds in which this object looked closed and was not: leaving in that window let
+     * the socket open anyway, send its `Hello`, and rejoin the room that had just been left.
+     * The same blindness also let a second `open()` create a second socket.
+     */
+    private pending: WebSocketLike | null = null;
     private attempt = 0;
     private retryTimer: NodeJS.Timeout | null = null;
     private stopped = false;
@@ -57,7 +66,7 @@ export class Connection {
     }
 
     open(): void {
-        if (this.stopped || this.socket !== null) return;
+        if (this.stopped || this.socket !== null || this.pending !== null) return;
         const create = this.options.create ?? ((url: string) => new WebSocket(url) as unknown as WebSocketLike);
         let socket: WebSocketLike;
         try {
@@ -67,9 +76,17 @@ export class Connection {
             this.scheduleRetry();
             return;
         }
+        this.pending = socket;
         let opened = false;
         socket.addEventListener('open', () => {
             opened = true;
+            if (this.pending === socket) this.pending = null;
+            // Left while this was still opening: the room is not to be rejoined, and nothing
+            // here may announce itself. Hanging up is the whole of the answer.
+            if (this.stopped) {
+                socket.close(1000, 'leaving');
+                return;
+            }
             this.socket = socket;
             this.attempt = 0;
             this.handlers.open?.();
@@ -86,6 +103,7 @@ export class Connection {
             }
         });
         const onGone = (): void => {
+            if (this.pending === socket) this.pending = null;
             if (this.socket !== socket && opened) return;
             this.socket = null;
             if (this.stopped) return;
@@ -118,8 +136,19 @@ export class Connection {
             this.retryTimer = null;
         }
         const socket = this.socket;
+        const pending = this.pending;
         this.socket = null;
+        this.pending = null;
         socket?.close(1000, 'leaving');
+        // A socket still opening is closed too. It may refuse -- some implementations will not
+        // close before they are open -- which is why `stopped` is checked again when it opens.
+        if (pending !== socket) {
+            try {
+                pending?.close(1000, 'leaving');
+            } catch {
+                // Closing one that is not open yet is allowed to fail; the guard above covers it.
+            }
+        }
     }
 
     private scheduleRetry(): void {

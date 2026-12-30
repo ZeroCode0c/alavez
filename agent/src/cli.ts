@@ -15,6 +15,14 @@ export interface WatchArgs {
     cmd: 'watch';
     link: string;
     name?: string;
+    /**
+     * Which member in that room this agent is the other half of.
+     *
+     * The room's own page prints this into the command it shows you, and the `alavez://`
+     * handover carries it too. Without it the coordinator has to make a second member, and the
+     * browser half is then told for ever that mpv is shut.
+     */
+    member?: string;
     /** Copies to bring, read and offered to the playlist as soon as the room is open. */
     files: string[];
     mpv?: string;
@@ -62,6 +70,9 @@ export function parseCli(argv: string[]): ParsedArgs {
         switch (arg) {
             case '--name':
                 args.name = value(argv, ++i, arg);
+                break;
+            case '--member':
+                args.member = value(argv, ++i, arg);
                 break;
             case '--file':
                 args.files.push(value(argv, ++i, arg));

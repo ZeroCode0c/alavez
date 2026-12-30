@@ -247,7 +247,85 @@ interface Member {
     stop(): Promise<void>;
 }
 
-async function join(baseUrl: string, token: string, name: string): Promise<Member> {
+/** The room in a browser: one socket, saying `Hello` as the half that is not the agent. */
+interface Browser {
+    /** The member this browser is, which is the member an agent must name to be its other half. */
+    readonly member: string;
+    send(frame: unknown): void;
+    close(): void;
+    /** Who the room says is in it, kept the way the page keeps it. */
+    members(): Array<{ Id: string; Name: string; HasAgent: boolean }>;
+}
+
+interface Seen {
+    Id: string;
+    Name: string;
+    HasAgent: boolean;
+}
+
+/**
+ * Keeps the roster the way the page does: a snapshot replaces it, and after that the room
+ * sends one member at a time.
+ *
+ * Reading only the snapshots is what this test got wrong first, and it is worth writing down
+ * because it is the same mistake in miniature: a reader that ignores the incremental frames
+ * sees a room frozen at the moment it arrived, and then reports that nothing ever happened.
+ */
+async function openRoomInABrowser(baseUrl: string, token: string, name: string): Promise<Browser> {
+    const socket = new WebSocket(`${baseUrl.replace('http', 'ws')}/ws?room=${token}`);
+    const roster = new Map<string, Seen>();
+    let member: string | null = null;
+
+    const replace = (snapshot: Record<string, unknown> | undefined): void => {
+        if (!snapshot) return;
+        roster.clear();
+        for (const one of (snapshot.Members ?? []) as Seen[]) roster.set(one.Id, one);
+    };
+
+    socket.addEventListener('open', () => {
+        socket.send(JSON.stringify({ Type: 'Hello', Data: { Room: token, Member: null, Kind: 'Room', Name: name } }));
+    });
+    socket.addEventListener('message', event => {
+        const frame = JSON.parse(String((event as MessageEvent).data)) as {
+            Type: string;
+            Data?: Record<string, unknown>;
+        };
+        switch (frame.Type) {
+            case 'Welcome':
+                member = String(frame.Data?.Member ?? '');
+                replace(frame.Data?.Snapshot as Record<string, unknown> | undefined);
+                return;
+            case 'Snapshot':
+                replace(frame.Data?.Snapshot as Record<string, unknown> | undefined);
+                return;
+            case 'MemberChanged': {
+                const one = frame.Data?.Member as Seen | undefined;
+                if (one) roster.set(one.Id, one);
+                return;
+            }
+            case 'MemberGone':
+                roster.delete(String(frame.Data?.Member ?? ''));
+                return;
+            default:
+                return;
+        }
+    });
+
+    await waitFor(() => member !== null, `${name} to be let into the room`);
+    return {
+        member: member as unknown as string,
+        send: frame => socket.send(JSON.stringify(frame)),
+        close: () => socket.close(),
+        members: () => [...roster.values()],
+    };
+}
+
+async function join(
+    baseUrl: string,
+    token: string,
+    name: string,
+    extra: { knownMember?: string | null; onPick?: () => void } = {},
+): Promise<Member> {
     const mpv = await spawnMpv({ args: QUIET });
     const connection = new Connection({
         url: `${baseUrl.replace('http', 'ws')}/ws?room=${token}`,
@@ -265,10 +343,11 @@ async function join(baseUrl: string, token: string, name: string): Promise<Membe
         player,
         token,
         name,
-        knownMember: null,
+        knownMember: extra.knownMember ?? null,
         baseUrl,
         logger: silentLogger,
         notify: () => {},
+        onPick: extra.onPick,
     });
     agent = live;
     connection.on('open', () => live.hello());
@@ -427,6 +506,65 @@ test('the real coordinator works out a PAL speedup, which no offset could descri
     } finally {
         await first?.stop();
         await second?.stop();
+        server?.kill('SIGTERM');
+        await rm(dir, { recursive: true, force: true });
+    }
+});
+
+/**
+ * One member, two halves — and the button that was dead because of it.
+ *
+ * This is the bug that made the whole program look broken, and it was never where anybody
+ * looked. A member of a room is a browser *and* an agent: the coordinator fills an agent slot
+ * on a member that already exists when the agent names which one. The handover link named
+ * nobody, so the agent arrived as a stranger and the coordinator did the only thing left to
+ * it — it made a **second** member. Then the browser's own row said mpv was shut for ever,
+ * "Add videos" never came out of its disabled state, and the file dialog was never so much as
+ * asked for. The dialog worked the whole time. Nothing ever called it.
+ *
+ * So the question here is counted, not described: how many members are in the room, and does
+ * pressing the button reach the machine that has the files.
+ */
+test('an agent that names a member becomes its other half, and the button reaches it', { skip }, async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'alavez-halves-'));
+    const port = await freePort();
+    const baseUrl = `http://127.0.0.1:${port}`;
+    let server: ChildProcess | null = null;
+    let agent: Member | null = null;
+    let browser: Browser | null = null;
+
+    try {
+        server = spawn(coordinator, ['--bind', `127.0.0.1:${port}`, '--web', dir], { stdio: 'ignore' });
+        const made = await askForARoom(baseUrl);
+
+        browser = await openRoomInABrowser(baseUrl, made.Token, 'somebody');
+        assert.equal(browser.members().length, 1, 'one person opened the room, so there is one member');
+        assert.equal(browser.members()[0]?.HasAgent, false, 'and no agent on their machine yet');
+
+        // Exactly what the handover link carries, and the whole of the fix.
+        let asked = 0;
+        agent = await join(baseUrl, made.Token, 'somebody', {
+            knownMember: browser.member,
+            onPick: () => {
+                asked++;
+            },
+        });
+
+        await waitFor(() => browser?.members().some(m => m.HasAgent) === true, 'the agent to be joined on');
+
+        // The count is the test. Two here is the bug, whatever else looks right.
+        assert.equal(browser.members().length, 1, 'the agent made a second member instead of joining the first');
+        assert.equal(browser.members()[0]?.Id, browser.member, 'and it is the browser’s own member');
+        assert.equal(agent.agent.member, browser.member, 'which the agent agrees it is');
+
+        // And now the button. This is the frame "Add videos" sends, and it has to come out of
+        // the person's own machine as a request for a file dialog.
+        browser.send({ Type: 'PickFiles' });
+        await waitFor(() => asked > 0, 'the room to ask this machine for a file dialog');
+        assert.equal(asked, 1, 'asked for exactly one dialog');
+    } finally {
+        browser?.close();
+        await agent?.stop();
         server?.kill('SIGTERM');
         await rm(dir, { recursive: true, force: true });
     }

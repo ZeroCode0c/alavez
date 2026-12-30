@@ -133,3 +133,52 @@ test('a handed-over link that carries nothing to join says so', () => {
         /wraps another alavez/,
     );
 });
+
+/**
+ * Who the agent is the other half of.
+ *
+ * The bug this pins cost a week of looking in the wrong place. A member of a room has two
+ * halves -- the room in a browser and the agent on a machine -- and the coordinator joins an
+ * agent to a member that already exists only when the agent names one. The handover link named
+ * nobody, so the agent arrived as a stranger and the coordinator did the only thing it could:
+ * it made a *second* member. The browser's own row then said mpv was shut, for ever, "Add
+ * videos" never came out of its disabled state, and the file dialog -- which worked perfectly
+ * the whole time -- was never so much as asked for.
+ *
+ * The Jellyfin fork this replaced got this right and it was lost on the way here: its handover
+ * was `syncplay-mpv://join?invite=...&handover=1`, and the invite "redeems into a session for
+ * that same user's own account". Identity crossed the handover. Now it does here too.
+ */
+test('the handover says which member this agent is the other half of', () => {
+    const invite = 'http://host:8347/n/tok-9';
+    const handover = `alavez://watch?url=${encodeURIComponent(invite)}&member=m-7c4e`;
+    const link = parseRoomLink(handover);
+    assert.equal(link.member, 'm-7c4e');
+    assert.equal(link.token, 'tok-9');
+    assert.equal(link.socketUrl, 'ws://host:8347/ws?room=tok-9');
+});
+
+test('an invite link names nobody, because an invite is given to other people', () => {
+    // The hazard this forbids: a member id inside a shared link would let somebody else's
+    // agent claim your place in the room.
+    for (const invite of [
+        'http://host:8347/n/tok-9',
+        'http://host:8347/?room=tok-9',
+        'http://host:8347/n/tok-9?member=m-someone-else',
+        'ws://host:8347/ws?room=tok-9&member=m-someone-else',
+    ]) {
+        assert.equal(parseRoomLink(invite).member, null, `${invite} should name nobody`);
+    }
+});
+
+test('a handover without a member is still a room, and still names nobody', () => {
+    const handover = `alavez://watch?url=${encodeURIComponent('http://host:8347/n/tok-9')}`;
+    assert.equal(parseRoomLink(handover).member, null);
+    assert.equal(parseRoomLink(handover).token, 'tok-9');
+});
+
+test('--member is read off the command line', () => {
+    const args = parseCli(['watch', 'http://host:8347/n/tok-9', '--member', 'm-7c4e']);
+    assert.equal(args.cmd, 'watch');
+    assert.equal(args.cmd === 'watch' ? args.member : null, 'm-7c4e');
+});

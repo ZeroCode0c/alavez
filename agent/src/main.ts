@@ -113,7 +113,12 @@ async function watch(args: WatchArgs, env: NodeJS.ProcessEnv, err: (text: string
         player,
         token: link.token,
         name,
-        knownMember: memberFor(config, link.token),
+        // Whoever handed this over wins. `--member`, then the member on the handover link,
+        // then what this machine remembers of its own last visit: the first two are somebody
+        // saying "you are the other half of *this* member", and the third is only a guess from
+        // a previous time -- which is right for coming back and wrong for a fresh handover,
+        // because a room reached from a different browser is a different member.
+        knownMember: args.member ?? link.member ?? memberFor(config, link.token),
         baseUrl: link.baseUrl,
         logger,
         notify,

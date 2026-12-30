@@ -9,7 +9,7 @@ import { Frame } from './NowPlaying.js';
 import { PlayIcon, PlusIcon } from './icons.js';
 import { clockText } from '../room/playback.js';
 import { canPlay, describeAvailability, matchedCopy, nudgedBy, shiftText } from '../room/availability.js';
-import { agentLink } from '../room/agent-link.js';
+import { agentCommand, agentLink } from '../room/agent-link.js';
 import { useHandover } from './useHandover.js';
 import type { Actions } from './actions.js';
 import type { Speaker } from '../i18n/index.js';
@@ -84,7 +84,7 @@ export const Playlist = ({
             {hasAgent ? null : (
                 <p class="add__how">
                     {t('playlist.agent.how')}
-                    <a class="add__open" href={agentLink(inviteUrl)} onClick={asked}>
+                    <a class="add__open" href={agentLink(inviteUrl, me)} onClick={asked}>
                         {t('playlist.agent.open')}
                     </a>
                     {handover === 'waiting' ? (
@@ -96,7 +96,7 @@ export const Playlist = ({
                                 : t('playlist.agent.orRun')}
                         </span>
                     )}
-                    <code>alavez-agent watch {inviteUrl}</code>
+                    <code>{agentCommand(inviteUrl, me)}</code>
                 </p>
             )}
         </main>

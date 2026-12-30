@@ -1,9 +1,10 @@
 /**
  * The invite link, which is the whole of membership.
  *
- * A link carries the coordinator and the room token and nothing else. There is nothing to log
- * in to, so there is nothing to parse but those two, and a link without a token is not a link
- * to a room.
+ * An invite link carries the coordinator and the room token and nothing else. There is nothing
+ * to log in to, so there is nothing to parse but those two, and a link without a token is not a
+ * link to a room. The handover wrapper carries one thing more -- which member this agent is the
+ * other half of -- and that is the only link it may ride on, because an invite is given away.
  *
  * **There is one invite link, and this reads it.** For a while there were two: the room hands
  * out `http://host:8347/n/<token>`, with the token in the path, and this only understood
@@ -25,6 +26,18 @@ export interface RoomLink {
     /** Where the HTTP endpoints are, for the frame and the feature track. */
     baseUrl: string;
     token: string;
+    /**
+     * Which member this agent is the other half of, when the handover said so.
+     *
+     * A member of a room has two halves, the room in a browser and the agent on a machine, and
+     * the coordinator joins an agent to a member that already exists when the agent names one.
+     * Named by nobody, the agent arrives as a stranger and becomes a *second* member -- and
+     * then the person in the browser is told for ever that their mpv is shut.
+     *
+     * `null` when the link does not say, which is every invite link: an invite is given to
+     * other people, and a member id in one would let somebody else's agent claim your place.
+     */
+    member: string | null;
 }
 
 /** The token out of a room's own path, `/n/<token>`, if that is what this path is. */
@@ -77,7 +90,13 @@ export function parseRoomLink(input: string): RoomLink {
     } catch {
         throw new Error(`${input} is not a URL`);
     }
-    if (url.protocol === 'alavez:') return parseRoomLink(unwrapHandover(url, input));
+    if (url.protocol === 'alavez:') {
+        // The member rides on the wrapper, not inside the link it wraps: the wrapped link is
+        // the invite, and the invite is what gets passed to other people.
+        const handed = url.searchParams.get('member')?.trim();
+        const inner = parseRoomLink(unwrapHandover(url, input));
+        return handed ? { ...inner, member: handed } : inner;
+    }
     const secure = url.protocol === 'wss:' || url.protocol === 'https:';
     if (!['ws:', 'wss:', 'http:', 'https:'].includes(url.protocol)) {
         throw new Error(`${input} is not a room link: ${url.protocol} is not one of ws, wss, http, https`);
@@ -102,5 +121,5 @@ export function parseRoomLink(input: string): RoomLink {
     socket.pathname = roomsOwnPath ? '/ws' : url.pathname;
     socket.searchParams.set('room', token);
 
-    return { socketUrl: socket.href, baseUrl: base.href.replace(/\/$/, ''), token };
+    return { socketUrl: socket.href, baseUrl: base.href.replace(/\/$/, ''), token, member: null };
 }

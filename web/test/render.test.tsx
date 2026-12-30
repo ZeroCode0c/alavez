@@ -110,11 +110,16 @@ describe('the room on the page', () => {
         // `handover.test.tsx`, which is the test for what it becomes.
         const page = draw(arrive());
         const open = page.querySelector<HTMLAnchorElement>('.add__how a');
+        // It carries who you are, which is the whole of what the handover is for: a member of
+        // this room is a browser and an agent, and an agent that names nobody becomes a second
+        // member instead of this one's other half. See `agent-link.test.ts`.
         expect(open?.getAttribute('href')).toBe(
-            `alavez://watch?url=${encodeURIComponent('http://room.invalid/n/demo')}`,
+            `alavez://watch?url=${encodeURIComponent('http://room.invalid/n/demo')}&member=m-1`,
         );
         expect(page.querySelector('.add__nothing')?.textContent).toContain('run it yourself');
-        expect(page.querySelector('.add__how code')?.textContent).toContain('alavez-agent watch');
+        const command = page.querySelector('.add__how code')?.textContent ?? '';
+        expect(command).toContain('alavez-agent watch');
+        expect(command).toContain('--member m-1');
     });
 
     it('draws one row per playlist entry', () => {

@@ -43,6 +43,26 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Closing the last page ends the room again.** Found by measuring a live coordinator rather
+  than by reading it: with the agent now attached to the same member as the browser, closing
+  the page left that member `Here` through its agent, so the room stayed *occupied* and the
+  twenty-minute rest never started. One forgotten `mpv` would have held a room -- token,
+  playlist, roster -- open for as long as it ran. A room's own life is now counted from `Room`
+  attachments alone: an agent beside a player keeps its member reachable and keeps nothing
+  else. Presence is unchanged, because being reachable and being in the room are different
+  questions (`docs/coordinator.md` §8.3).
+- **The rest is measured from the page closing, not from the room being made.** Hiding inside
+  the fix above: the moment a room empties is recorded on the transition, not when some member
+  loses their last connection. Recorded the old way, a page closing on somebody whose agent
+  stayed recorded nothing at all -- and a room with no departure on file counts as waiting
+  since it was made, which would have wiped an evening-old room the instant its last page
+  closed.
+- **Twenty minutes of rest now means twenty minutes.** `Instant` is monotonic and stops when
+  the machine suspends: measured on one laptop, a 7 h 25 m sleep left it exactly that far
+  behind the wall clock, so a room abandoned before the lid closed woke up with its rest barely
+  started and survived the whole night. The server now compares the two clocks every tick and
+  tells the room how long it slept. It is the only deadline in the room that counts sleep;
+  everything else a room measures is seconds long and is better off ignoring it.
 - **The agent is now the other half of *you*, instead of a second person in the room.** This is
   the one that made the whole program look broken, and it was never where anybody looked. A
   member of a room is a browser **and** an agent: the coordinator fills the agent slot on a

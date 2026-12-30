@@ -48,6 +48,55 @@ pub const TICK: Duration = Duration::from_secs(1);
 /// to describe a change frame by frame.
 pub const SNAPSHOT: Duration = Duration::from_secs(5);
 
+/// A gap between the clocks smaller than this is not sleep.
+///
+/// A tick is not exactly a tick, and the wall clock is adjusted in small steps all day long.
+/// Five seconds is far more than that drift and far less than the rest a room waits out, so
+/// nothing is ever shortened by rounding.
+pub const SLEEP_FLOOR: Duration = Duration::from_secs(5);
+
+/// Notices time the machine spent asleep, which the room's own clock cannot see.
+///
+/// `Instant` stops when the lid closes; the wall clock does not. So the wall clock moving
+/// further than the monotonic one between two looks is time that passed with the room frozen —
+/// and the one deadline a room must measure in real time is the rest it waits out before it is
+/// wiped (`core_room::roster::SETTLE`).
+///
+/// The wall clock can also be *stepped* — by the operator, or by a large correction at boot —
+/// and a step forward is indistinguishable from a sleep here. Both mean the same thing for this
+/// purpose: the evening moved on without us.
+#[derive(Debug)]
+pub struct SleepWatch {
+    mono: Instant,
+    wall: SystemTime,
+}
+
+impl SleepWatch {
+    /// Starts watching, from now.
+    #[must_use]
+    pub fn new(mono: Instant, wall: SystemTime) -> Self {
+        Self { mono, wall }
+    }
+
+    /// How long the machine slept since the last look, and starts a new one.
+    ///
+    /// Zero when the two clocks agree, which is every tick but the one after a resume.
+    pub fn since(&mut self, mono: Instant, wall: SystemTime) -> Duration {
+        let awake = mono.saturating_duration_since(self.mono);
+        // A wall clock that went backwards says nothing about sleep: trust the monotonic one and
+        // report none.
+        let passed = wall.duration_since(self.wall).unwrap_or(awake);
+        self.mono = mono;
+        self.wall = wall;
+        let slept = passed.saturating_sub(awake);
+        if slept >= SLEEP_FLOOR {
+            slept
+        } else {
+            Duration::ZERO
+        }
+    }
+}
+
 /// How many messages may be waiting for a room before its senders are made to wait.
 const INBOX: usize = 256;
 
@@ -140,6 +189,7 @@ struct Task {
 impl Task {
     /// The room's whole life: messages, the tick, and the snapshot.
     async fn run(mut self) {
+        let mut watch = SleepWatch::new(Instant::now(), SystemTime::now());
         let mut beat = tokio::time::interval(TICK);
         let mut snapshot = tokio::time::interval(SNAPSHOT);
         beat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -159,6 +209,12 @@ impl Task {
                 },
                 _ = beat.tick() => {
                     let now = Instant::now();
+                    // Before the tick, not after: a room that slept past its rest is over on
+                    // this pass rather than on the next one.
+                    let slept = watch.since(now, SystemTime::now());
+                    if !slept.is_zero() {
+                        self.room.slept(slept);
+                    }
                     let effects = self.room.tick(now);
                     self.carry_out(effects, now)
                 }
@@ -529,5 +585,102 @@ impl Task {
             snapshot: Box::new(self.room.snapshot(now)),
         };
         self.send_to_everybody(&frame);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{SLEEP_FLOOR, SleepWatch};
+    use std::time::{Duration, Instant, SystemTime};
+
+    /// A pair of clock readings a given distance apart, with the wall clock allowed to run on
+    /// further than the monotonic one — which is exactly what a suspend looks like afterwards.
+    fn look(
+        watch: &mut SleepWatch,
+        from: (Instant, SystemTime),
+        awake: Duration,
+        passed: Duration,
+    ) -> Duration {
+        watch.since(from.0 + awake, from.1 + passed)
+    }
+
+    fn origin() -> (Instant, SystemTime) {
+        (Instant::now(), SystemTime::now())
+    }
+
+    #[test]
+    fn clocks_that_agree_report_no_sleep() {
+        let start = origin();
+        let mut watch = SleepWatch::new(start.0, start.1);
+        let tick = Duration::from_secs(1);
+        assert_eq!(look(&mut watch, start, tick, tick), Duration::ZERO);
+    }
+
+    #[test]
+    fn a_night_asleep_is_reported_as_the_night() {
+        // The gap measured on a real resume: 7h25m22s, the journal's own figure.
+        let start = origin();
+        let mut watch = SleepWatch::new(start.0, start.1);
+        let night = Duration::from_secs(26_722);
+        let slept = look(
+            &mut watch,
+            start,
+            Duration::from_secs(1),
+            night + Duration::from_secs(1),
+        );
+        assert_eq!(slept, night);
+    }
+
+    #[test]
+    fn drift_is_not_sleep() {
+        let start = origin();
+        let mut watch = SleepWatch::new(start.0, start.1);
+        let tick = Duration::from_secs(1);
+        let drift = SLEEP_FLOOR.saturating_sub(Duration::from_millis(1));
+        assert_eq!(
+            look(&mut watch, start, tick, tick + drift),
+            Duration::ZERO,
+            "a wall clock nudged forward by less than the floor says nothing"
+        );
+    }
+
+    #[test]
+    fn a_wall_clock_that_went_backwards_reports_no_sleep() {
+        let start = origin();
+        let mut watch = SleepWatch::new(start.0, start.1);
+        let moved_back = start.1 - Duration::from_secs(3_600);
+        assert_eq!(
+            watch.since(start.0 + Duration::from_secs(1), moved_back),
+            Duration::ZERO,
+            "the operator setting the clock back is not a room that rested an hour"
+        );
+    }
+
+    #[test]
+    fn each_look_starts_the_next_one() {
+        // Two sleeps in a row are two separate reports, not one cumulative drift that keeps
+        // being counted again.
+        let start = origin();
+        let mut watch = SleepWatch::new(start.0, start.1);
+        let hour = Duration::from_secs(3_600);
+        let tick = Duration::from_secs(1);
+
+        assert_eq!(look(&mut watch, start, tick, tick + hour), hour);
+        let after = (start.0 + tick, start.1 + tick + hour);
+        assert_eq!(
+            look(&mut watch, after, tick, tick),
+            Duration::ZERO,
+            "the hour already reported is not reported twice"
+        );
+        assert_eq!(
+            look(
+                &mut watch,
+                (after.0 + tick, after.1 + tick),
+                tick,
+                tick + hour
+            ),
+            hour,
+            "and a second sleep is seen in full"
+        );
     }
 }

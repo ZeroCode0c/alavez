@@ -106,6 +106,15 @@ impl Attachments {
         self.agent.is_some()
     }
 
+    /// Whether the room itself is open, as opposed to only the player beside it.
+    ///
+    /// This is what keeps the *room* alive, which is not the same as what keeps the *member*
+    /// present: see [`Member::in_the_room`].
+    #[must_use]
+    pub fn has_room(&self) -> bool {
+        self.room.is_some()
+    }
+
     /// Whether nothing at all is attached.
     #[must_use]
     pub fn is_empty(&self) -> bool {
@@ -177,6 +186,17 @@ impl Member {
     #[must_use]
     pub fn attachments(&self) -> &Attachments {
         &self.attachments
+    }
+
+    /// Whether they have the room open.
+    ///
+    /// Not the same as being present. An agent beside mpv keeps a member reachable, so they
+    /// stay `Here` and the room can still tell them things; it does not keep the *room* going,
+    /// because nobody is in it. A party whose last page is closed is over, however many players
+    /// are still running: see [`crate::roster::Roster::anybody_in_the_room`].
+    #[must_use]
+    pub fn in_the_room(&self) -> bool {
+        self.attachments.has_room()
     }
 
     /// Whether they are attached, and since when. Derived, never stored.

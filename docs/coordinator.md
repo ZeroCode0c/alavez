@@ -352,6 +352,14 @@ Both middle cells are **normal**, and the fork would have drawn them as broken. 
 `SourceState`) are different questions, and the room says which is which in words: *mpv
 cerrado* is not *desconectado*.
 
+There is a third question hiding in the bottom-left cell, and conflating it with presence keeps
+rooms alive for ever: **being reachable is not being in the room.** An agent holds a socket open
+beside mpv whether or not anybody has the room in front of them, and nothing closes mpv on its
+own. If that counted as somebody being in the room, one forgotten player would keep a room —
+token, playlist, roster — alive for as long as it ran, and closing the last page would end
+nothing. So the room's own life is counted from `Room` attachments alone (§8.5.1), while
+presence keeps counting both.
+
 ### 8.4 Liveness: every connection, not only the leader's
 
 The leader's 1 s heartbeat is about timing, not about being alive, and a yanked network cable
@@ -364,8 +372,8 @@ presence. There is no separate "mark offline" path that could be forgotten.
 | | What it is | What happens |
 | --- | --- | --- |
 | **Leaving** | A button somebody presses | Off the list at once. They meant it. |
-| **Abandoning** | A closed lid, dropped wifi, a power cut: the coordinator cannot reach them | They stay listed and revivable for as long as the room lasts |
-| **The room ending** | Everybody has abandoned it, or everybody has left | The playlist and the roster go |
+| **Abandoning** | A closed tab, a closed lid, dropped wifi, a power cut | They stay listed and revivable for as long as the room lasts |
+| **The room ending** | Nobody has the room open any more | The playlist and the roster go |
 
 Closing a tab is abandoning, not leaving. Getting that backwards is what makes a room either
 lose people who refreshed or keep ghosts of people who went to bed.
@@ -375,20 +383,24 @@ every `SourceState` indefinitely, so coming back — even an hour later, even af
 costs no fresh alignment and no re-introduction. The client presents the id it kept in a cookie
 and is simply itself again.
 
-### 8.5.1 The room ends when everybody has abandoned it
+### 8.5.1 The room ends when nobody is in it any more
 
 This is what replaces an owner, an admin and a timeout policy all at once. A room lasts while
-anybody is still reachable and is wiped once nobody is, which makes restarting one a matter of
+anybody has it open and is wiped once nobody does, which makes restarting one a matter of
 everybody drifting off and somebody then making a new one. It depends on no particular person
 and on no leader, which is the point.
 
-**How the room lost its last reachable member is what decides how long it is kept**, and the two
-cases are not the same event at all:
+*Having it open* is the `Room` attachment and only that. A member whose page is gone but whose
+agent is still running stays present and revivable — they are reachable, the room can still tell
+them things — and they keep nothing alive: see §8.3.
+
+**How the room emptied is what decides how long it is kept**, and the two cases are not the same
+event at all:
 
 | `Vacancy` | How | Kept for |
 | --- | --- | --- |
-| `Closed` | The last reachable member pressed leave | Nothing. It is over. |
-| `Abandoned` | The last reachable member went unreachable | `SETTLE`: twenty minutes |
+| `Closed` | The last member in the room pressed leave | Nothing. It is over. |
+| `Abandoned` | The last room went away without a word | `SETTLE`: twenty minutes |
 
 **Closed is immediate** because somebody said they were done. Nobody is coming back, and
 waiting would only leave a dead room holding a playlist.
@@ -410,6 +422,22 @@ member arriving makes the record irrelevant rather than contradicting it.
 
 A room that was made and never joined counts as abandoned from the moment it was made, so a
 link nobody opened does not leave a room behind for ever.
+
+The moment the room emptied is recorded on the transition — the room going from somebody in it
+to nobody — and not on any one member losing their last connection. The difference matters as
+soon as an agent is involved: a page closing on somebody whose player stays running is the room
+emptying without anybody losing their last connection, and a room with no departure recorded is
+treated as waiting since it was made, which would wipe an evening-old room the instant its last
+page closed.
+
+**Twenty minutes means twenty minutes of clock.** `Instant` is monotonic and stops when the
+machine suspends, so a coordinator on a laptop that slept through the night would wake with the
+rest barely started — measured on one: a 7 h 25 m suspend left `CLOCK_MONOTONIC` exactly that
+far behind the wall clock. The server compares the two clocks on every tick and tells the room
+how long it was asleep (`Room::slept`), which is the only deadline in the room that counts
+sleep; everything else a room measures is seconds long and is better off ignoring it. A wall
+clock stepped forward by an operator looks the same and is treated the same: the evening moved
+on without us.
 
 ### 8.5.2 Identity is scoped to its room
 

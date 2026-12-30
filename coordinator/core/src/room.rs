@@ -1108,6 +1108,14 @@ impl Room {
 
     // ---- the periodic pass ---------------------------------------------------------------
 
+    /// Tells the room the machine was asleep, and for how long.
+    ///
+    /// Only the rest a room is waiting out counts sleep; see [`Roster::slept`] for why nothing
+    /// else should.
+    pub fn slept(&mut self, by: Duration) {
+        self.roster.slept(by);
+    }
+
     /// Everything that happens because time passed and not because anybody said anything.
     ///
     /// The server calls this on a timer. It ends waits whose deadline has come, times out

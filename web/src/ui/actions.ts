@@ -1,0 +1,31 @@
+/**
+ * What a person can do in a room, which is everything.
+ *
+ * There is no owner, no admin and no permission, so nothing here takes a "may I": anybody can
+ * add, reorder, remove, play, pause and invite. If a button ever needs to be hidden from
+ * somebody, the feature is wrong rather than the button (`PHILOSOPHY.md`, *zero bureaucracy*).
+ */
+
+import type { EntryId } from '../wire/ids.js';
+
+/** Everything the interface can ask for. */
+export interface Actions {
+    /** Start this entry, from the top. Whether or not everybody has it. */
+    readonly watch: (entry: EntryId) => void;
+    /** Hold everybody here. */
+    readonly pause: () => void;
+    /** Carry on from where it was held. */
+    readonly resume: () => void;
+    /** Take an entry out of the playlist. */
+    readonly remove: (entry: EntryId) => void;
+    /** Move an entry, counted from the start of the playlist. */
+    readonly move: (entry: EntryId, to: number) => void;
+    /** Say something to the room. */
+    readonly say: (text: string) => void;
+    /** Type over the name you were given. */
+    readonly rename: (name: string) => void;
+    /** Open this machine's own file dialog, through the agent. */
+    readonly addVideos: () => void;
+    /** Go, on purpose. Off the list at once. */
+    readonly leave: () => void;
+}

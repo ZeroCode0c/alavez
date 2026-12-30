@@ -36,3 +36,42 @@ jobs:
 
       - name: Test
         run: cd coordinator && cargo test --all-targets
+
+      - name: Docs
+        run: cd coordinator && cargo doc --no-deps
+        env:
+          RUSTDOCFLAGS: -D warnings
+
+  web:
+    name: web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install
+        run: cd web && npm ci
+
+      - name: Types
+        run: cd web && npm run typecheck
+
+      - name: Test
+        run: cd web && npm test
+
+      - name: Build
+        run: cd web && npm run build
+
+      # The room's TypeScript mirrors the wire by hand. This regenerates the golden corpus
+      # from serde itself and fails if the mirror has drifted from the Rust.
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+
+      - name: Wire corpus is current
+        run: |
+          cd coordinator && cargo run -q --example wire-corpus > ../web/test/golden/wire.json
+          cd .. && git diff --exit-code web/test/golden/wire.json

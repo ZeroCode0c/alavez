@@ -1,0 +1,733 @@
+/*
+ * The room's stylesheet. No framework: the whole interface is a header, a panel, two columns
+ * and a form with one field in it, and a framework would be most of the bytes on the page.
+ *
+ * The three availability colours are the only semantic colours here and they are defined
+ * once. Nothing else is allowed to use them, because a red that means something else is how a
+ * colour code stops being one.
+ */
+
+:root {
+    --ink: #e8eaed;
+    --ink-dim: #9ba3af;
+    --ink-faint: #6f7885;
+    --bed: #0f1115;
+    --panel: #171a20;
+    --well: #0b0d11;
+    --line: #2a2f3a;
+    --line-soft: #22262f;
+    --accent: #7aa2f7;
+    --accent-bright: #a9c3fb;
+
+    /* Whose problem it is. Red: yours. Yellow: somebody else's. Green: nobody's. */
+    --you: #f87171;
+    --them: #fbbf24;
+    --nobody: #4ade80;
+
+    --radius: 13px;
+    --radius-small: 9px;
+    --touch: 44px;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    margin: 0;
+    min-height: 100%;
+    background: var(--bed);
+    color: var(--ink);
+    font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+    -webkit-font-smoothing: antialiased;
+}
+
+a {
+    color: var(--accent);
+}
+
+a:hover {
+    color: var(--accent-bright);
+}
+
+button {
+    font-family: inherit;
+    color: inherit;
+}
+
+button:focus-visible,
+input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.room {
+    min-height: 100vh;
+    padding: 26px 28px 32px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+/* ── the bar at the top ───────────────────────────────────────────────────────────────── */
+
+.bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.bar__who {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    min-width: 0;
+}
+
+.bar__title {
+    margin: 0;
+    font-size: 21px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+}
+
+.bar__count {
+    font-size: 13px;
+    color: var(--ink-dim);
+}
+
+.bar__actions {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.chip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: var(--touch);
+    padding: 0 14px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--ink);
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.chip__hint {
+    font-size: 11px;
+    color: var(--ink-dim);
+}
+
+.initial {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: var(--accent);
+    color: var(--bed);
+    font-size: 12px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+}
+
+.name-form {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.name-form__field {
+    height: var(--touch);
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--well);
+    color: var(--ink);
+    font-size: 13.5px;
+    min-width: 170px;
+}
+
+/* ── the banner the connection writes ─────────────────────────────────────────────────── */
+
+.banner {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    flex-wrap: wrap;
+    padding: 11px 14px;
+    border-radius: var(--radius);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    font-size: 13px;
+    color: var(--ink-dim);
+}
+
+.room--stale .now,
+.room--stale .playlist,
+.room--stale .side {
+    opacity: 0.55;
+}
+
+/* ── what is playing ──────────────────────────────────────────────────────────────────── */
+
+.now {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px;
+    align-items: center;
+    padding: 16px;
+    border-radius: 14px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+}
+
+.now__body {
+    flex: 999 1 300px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+
+.now__head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.now__state {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--nobody);
+}
+
+.now__state--paused {
+    color: var(--them);
+}
+
+.now__title {
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.now__facts {
+    display: flex;
+    gap: 14px;
+    flex-wrap: wrap;
+    font-size: 12px;
+    color: var(--ink-dim);
+}
+
+.now__time {
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+}
+
+.now__controls {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex: none;
+}
+
+.bar-graph {
+    height: 5px;
+    border-radius: 3px;
+    background: #262b35;
+    overflow: hidden;
+}
+
+.bar-graph__fill {
+    height: 100%;
+    background: var(--accent);
+}
+
+.badge {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    height: 30px;
+    padding: 0 11px;
+    border-radius: 8px;
+    background: #11331f;
+    border: 1px solid #1e5c36;
+    font-size: 12px;
+    color: var(--nobody);
+}
+
+.badge--quiet {
+    background: var(--well);
+    border-color: var(--line);
+    color: var(--ink-dim);
+}
+
+.square {
+    width: var(--touch);
+    height: var(--touch);
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: #1e222a;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.square:disabled {
+    cursor: default;
+    opacity: 0.45;
+}
+
+/* ── the two columns ──────────────────────────────────────────────────────────────────── */
+
+.columns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px;
+    align-items: flex-start;
+}
+
+.playlist {
+    flex: 999 1 560px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.side {
+    flex: 1 1 320px;
+    min-width: 300px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.heading {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 2px 2px;
+}
+
+.heading h2 {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--ink-dim);
+    text-transform: uppercase;
+}
+
+.heading__hint {
+    font-size: 12px;
+    color: var(--ink-faint);
+}
+
+/* ── one playlist row ─────────────────────────────────────────────────────────────────── */
+
+.entry {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    padding: 11px 13px;
+    border-radius: var(--radius);
+    background: var(--panel);
+    border: 1.5px solid var(--line);
+}
+
+/*
+ * The outline is the colour code. `--edge` comes from `Availability.outline` and from nothing
+ * else; the dashed variant says a copy somewhere is a different rip.
+ */
+.entry--you {
+    --edge: var(--you);
+}
+
+.entry--them {
+    --edge: var(--them);
+}
+
+.entry--nobody {
+    --edge: var(--nobody);
+}
+
+.entry--you,
+.entry--them,
+.entry--nobody {
+    border-color: var(--edge);
+}
+
+.entry--dashed {
+    border-style: dashed;
+}
+
+.entry__thumb {
+    position: relative;
+    width: 108px;
+    height: 61px;
+    border-radius: 8px;
+    background: var(--well);
+    border: 1px solid #262b35;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+
+.entry__thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.entry__length {
+    position: absolute;
+    right: 4px;
+    bottom: 4px;
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: #0b0d11e6;
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+    color: #c2c8d2;
+}
+
+.entry__what {
+    flex: 999 1 200px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.entry__title {
+    font-size: 14px;
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/*
+ * The path of the copy you matched, from `Holder.Path`. Showing it is deliberate: it is the
+ * only way to see which copy each member brought, and `SECURITY.md` says out loud that a room
+ * therefore tells everybody in it something about your filesystem.
+ */
+.entry__path {
+    font-size: 11.5px;
+    color: var(--ink-faint);
+    font-family: ui-monospace, 'SF Mono', monospace;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    direction: rtl;
+    text-align: left;
+}
+
+.entry__path--missing {
+    font-family: inherit;
+    direction: ltr;
+    color: var(--you);
+}
+
+.entry__availability {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 5px;
+    width: 148px;
+    text-align: right;
+}
+
+.entry__headline {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--edge, var(--ink));
+}
+
+.entry__note {
+    font-size: 11px;
+    color: var(--ink-faint);
+}
+
+.entry__do {
+    flex: none;
+    width: 118px;
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 4px;
+}
+
+.entry__playing {
+    font-size: 12px;
+    color: var(--nobody);
+    padding-right: 6px;
+}
+
+.watch {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 36px;
+    padding: 0 13px;
+    border-radius: var(--radius-small);
+    border: none;
+    background: var(--accent);
+    color: var(--bed);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.watch:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+.tiny {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--ink-dim);
+    font-size: 13px;
+    line-height: 1;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.tiny:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.add {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    height: 52px;
+    margin-top: 4px;
+    border-radius: var(--radius);
+    border: 1.5px dashed #2f3542;
+    background: transparent;
+    color: var(--ink-dim);
+    font-size: 13.5px;
+    cursor: pointer;
+}
+
+.add:disabled {
+    cursor: default;
+    opacity: 0.5;
+}
+
+.empty {
+    padding: 22px 14px;
+    border-radius: var(--radius);
+    border: 1.5px dashed var(--line);
+    color: var(--ink-faint);
+    font-size: 13px;
+    text-align: center;
+}
+
+/* ── who is here, and what they are saying ────────────────────────────────────────────── */
+
+.panel {
+    border-radius: 14px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    overflow: hidden;
+}
+
+.panel > h2 {
+    margin: 0;
+    padding: 13px 15px 11px;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--ink-dim);
+    text-transform: uppercase;
+}
+
+.member {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 9px 15px;
+    border-top: 1px solid var(--line-soft);
+}
+
+.member--abandoned .member__name {
+    color: var(--ink-dim);
+}
+
+.member__who {
+    flex: 999 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.member__name {
+    font-size: 13.5px;
+    font-weight: 500;
+}
+
+.member__state {
+    font-size: 11px;
+    color: var(--ink-faint);
+}
+
+.member__state--reference {
+    color: var(--accent);
+}
+
+.member__state--aligning {
+    color: var(--them);
+}
+
+.member__state--synced {
+    color: var(--nobody);
+}
+
+.member__ping {
+    font-size: 11.5px;
+    color: var(--ink-faint);
+    font-variant-numeric: tabular-nums;
+    flex: none;
+}
+
+.chat {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 260px;
+}
+
+.chat__lines {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    padding: 4px 15px 13px;
+    overflow-y: auto;
+    max-height: 46vh;
+}
+
+.chat__line {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.chat__who {
+    font-size: 11px;
+    color: var(--accent);
+}
+
+.chat__line--room .chat__who {
+    color: var(--ink-faint);
+}
+
+.chat__line--room .chat__text {
+    color: var(--ink-dim);
+    font-style: italic;
+}
+
+.chat__text {
+    font-size: 13px;
+    color: #d5dae2;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+.chat__form {
+    margin-top: auto;
+    padding: 11px 13px;
+    border-top: 1px solid var(--line-soft);
+    display: flex;
+    gap: 8px;
+}
+
+.chat__field {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 42px;
+    padding: 0 13px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--bed);
+    color: var(--ink);
+    font-size: 13.5px;
+}
+
+.chat__field:disabled {
+    opacity: 0.5;
+}
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.closed {
+    margin: 18vh auto;
+    max-width: 460px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    align-items: center;
+    color: var(--ink-dim);
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .bar-graph__fill {
+        transition: width 0.4s linear;
+    }
+}
+
+@media (max-width: 720px) {
+    .room {
+        padding: 16px 14px 24px;
+    }
+
+    .entry {
+        flex-wrap: wrap;
+    }
+
+    .entry__availability {
+        width: auto;
+        align-items: flex-start;
+        text-align: left;
+    }
+
+    .entry__do {
+        width: auto;
+    }
+}

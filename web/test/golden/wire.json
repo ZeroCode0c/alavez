@@ -1,0 +1,953 @@
+[
+  {
+    "json": {
+      "Data": {
+        "Kind": "Room",
+        "Member": "m-1",
+        "Name": null,
+        "Room": "tok-9f3"
+      },
+      "Type": "Hello"
+    },
+    "kind": "client",
+    "name": "Hello/known member"
+  },
+  {
+    "json": {
+      "Data": {
+        "Kind": "Agent",
+        "Member": null,
+        "Name": "Wren",
+        "Room": "tok-9f3"
+      },
+      "Type": "Hello"
+    },
+    "kind": "client",
+    "name": "Hello/first arrival"
+  },
+  {
+    "json": {
+      "Type": "Leave"
+    },
+    "kind": "client",
+    "name": "Leave"
+  },
+  {
+    "json": {
+      "Type": "PickFiles"
+    },
+    "kind": "client",
+    "name": "PickFiles"
+  },
+  {
+    "json": {
+      "Type": "Pong"
+    },
+    "kind": "client",
+    "name": "Pong"
+  },
+  {
+    "json": {
+      "Type": "Resync"
+    },
+    "kind": "client",
+    "name": "Resync"
+  },
+  {
+    "json": {
+      "Data": {
+        "Sent": 1767000000000
+      },
+      "Type": "TimeRequest"
+    },
+    "kind": "client",
+    "name": "TimeRequest"
+  },
+  {
+    "json": {
+      "Data": {
+        "Name": "Lucía"
+      },
+      "Type": "SetName"
+    },
+    "kind": "client",
+    "name": "SetName"
+  },
+  {
+    "json": {
+      "Data": {
+        "Entries": [
+          {
+            "Duration": 74520000000,
+            "Path": "/media/library/films/quiet-harbour.mkv",
+            "QuickHash": "e19d5212c9812cd6",
+            "Thumbnail": "t-9",
+            "Title": "Quiet Harbour"
+          }
+        ]
+      },
+      "Type": "AddEntries"
+    },
+    "kind": "client",
+    "name": "AddEntries"
+  },
+  {
+    "json": {
+      "Data": {
+        "Entries": [
+          {
+            "Duration": 74520000000,
+            "Path": "/media/library/films/quiet-harbour.mkv",
+            "QuickHash": "e19d5212c9812cd6",
+            "Thumbnail": null,
+            "Title": "Quiet Harbour"
+          }
+        ]
+      },
+      "Type": "AddEntries"
+    },
+    "kind": "client",
+    "name": "AddEntries/no thumbnail"
+  },
+  {
+    "json": {
+      "Data": {
+        "Entry": "e1"
+      },
+      "Type": "RemoveEntry"
+    },
+    "kind": "client",
+    "name": "RemoveEntry"
+  },
+  {
+    "json": {
+      "Data": {
+        "Entry": "e1",
+        "To": 0
+      },
+      "Type": "MoveEntry"
+    },
+    "kind": "client",
+    "name": "MoveEntry"
+  },
+  {
+    "json": {
+      "Data": {
+        "Entry": "e1",
+        "From": null
+      },
+      "Type": "Play"
+    },
+    "kind": "client",
+    "name": "Play/from the top"
+  },
+  {
+    "json": {
+      "Data": {
+        "Entry": "e1",
+        "From": 494000000
+      },
+      "Type": "Play"
+    },
+    "kind": "client",
+    "name": "Play/from somewhere"
+  },
+  {
+    "json": {
+      "Type": "Pause"
+    },
+    "kind": "client",
+    "name": "Pause"
+  },
+  {
+    "json": {
+      "Type": "Resume"
+    },
+    "kind": "client",
+    "name": "Resume"
+  },
+  {
+    "json": {
+      "Data": {
+        "Position": 600000000
+      },
+      "Type": "Seek"
+    },
+    "kind": "client",
+    "name": "Seek"
+  },
+  {
+    "json": {
+      "Data": {
+        "Duration": 14720000000,
+        "Entry": "e1",
+        "Path": "/media/library/series/s01e01.mkv",
+        "QuickHash": "080f0a0f16111b82"
+      },
+      "Type": "Declare"
+    },
+    "kind": "client",
+    "name": "Declare"
+  },
+  {
+    "json": {
+      "Data": {
+        "Entry": "e1",
+        "Features": [
+          0.0,
+          0.5,
+          -0.25
+        ],
+        "LocalStart": 1500000000
+      },
+      "Type": "AlignmentSample"
+    },
+    "kind": "client",
+    "name": "AlignmentSample"
+  },
+  {
+    "json": {
+      "Data": {
+        "Entry": "e1",
+        "Offset": -32500000
+      },
+      "Type": "SetManualOffset"
+    },
+    "kind": "client",
+    "name": "SetManualOffset"
+  },
+  {
+    "json": {
+      "Data": {
+        "At": 1767000000000,
+        "Entry": "e1",
+        "Epoch": 7,
+        "IsPlaying": true,
+        "Position": 494000000
+      },
+      "Type": "Heartbeat"
+    },
+    "kind": "client",
+    "name": "Heartbeat"
+  },
+  {
+    "json": {
+      "Data": {
+        "BufferingEvents": 2,
+        "DriftMs": -12.0,
+        "JitterMs": 4.5,
+        "OnBattery": false,
+        "RttMs": 28.0
+      },
+      "Type": "Report"
+    },
+    "kind": "client",
+    "name": "Report"
+  },
+  {
+    "json": {
+      "Data": {
+        "Entry": "e1",
+        "Position": 494000000
+      },
+      "Type": "Buffering"
+    },
+    "kind": "client",
+    "name": "Buffering"
+  },
+  {
+    "json": {
+      "Data": {
+        "Entry": "e1",
+        "IsPlaying": false,
+        "Position": 494000000
+      },
+      "Type": "Ready"
+    },
+    "kind": "client",
+    "name": "Ready"
+  },
+  {
+    "json": {
+      "Data": {
+        "Text": "me salto ésta"
+      },
+      "Type": "Say"
+    },
+    "kind": "client",
+    "name": "Say"
+  },
+  {
+    "json": {
+      "Data": {
+        "Attachment": 4,
+        "Member": "m-1",
+        "Snapshot": {
+          "Chat": [
+            {
+              "About": null,
+              "At": 1767000000000,
+              "From": "m-1",
+              "Text": "starting in a minute"
+            },
+            {
+              "About": null,
+              "At": 1767000000500,
+              "From": null,
+              "Text": "room.memberAbandoned"
+            }
+          ],
+          "Details": [
+            {
+              "AddedBy": "m-1",
+              "Alignable": true,
+              "Duration": 14720000000,
+              "Holders": [
+                {
+                  "Holding": "Exact",
+                  "Map": {
+                    "Offset": 0,
+                    "Scale": 1.0
+                  },
+                  "Member": "m-1",
+                  "Path": "/media/library/series/s01e01.mkv"
+                }
+              ],
+              "Id": "e1",
+              "QuickHash": "e59c5111c783a536",
+              "Thumbnail": null,
+              "Title": "The Long Afternoon"
+            },
+            {
+              "AddedBy": "m-2",
+              "Alignable": false,
+              "Duration": 74520000000,
+              "Holders": [
+                {
+                  "Holding": "Aligned",
+                  "Map": {
+                    "Offset": -32500000,
+                    "Scale": 1.0427093760427095
+                  },
+                  "Member": "m-2",
+                  "Path": "/media/elsewhere/quiet-harbour.pal.mkv"
+                }
+              ],
+              "Id": "e2",
+              "QuickHash": "080f0a0f16111b82",
+              "Thumbnail": "t-9",
+              "Title": "Quiet Harbour"
+            }
+          ],
+          "Entries": [
+            "e1",
+            "e2"
+          ],
+          "Leader": {
+            "Epoch": 7,
+            "Member": "m-2",
+            "Reason": "better-candidate",
+            "Since": 1767000000000
+          },
+          "Members": [
+            {
+              "Buffering": false,
+              "DriftMs": -12.0,
+              "HasAgent": true,
+              "Id": "m-1",
+              "Name": "Wren",
+              "OnBattery": false,
+              "Presence": "Here",
+              "RttMs": 28.0,
+              "Score": 118.5,
+              "ToleranceMs": 213.0
+            },
+            {
+              "Buffering": true,
+              "DriftMs": 0.0,
+              "HasAgent": false,
+              "Id": "m-2",
+              "Name": "Pilar",
+              "OnBattery": true,
+              "Presence": "Abandoned",
+              "RttMs": 96.0,
+              "Score": 71.25,
+              "ToleranceMs": 400.0
+            }
+          ],
+          "Now": 1767000000001,
+          "Playback": {
+            "At": 1767000000000,
+            "Entry": "e1",
+            "Position": 494000000,
+            "State": "Playing"
+          },
+          "Room": "r-4k7m2"
+        }
+      },
+      "Type": "Welcome"
+    },
+    "kind": "server",
+    "name": "Welcome"
+  },
+  {
+    "json": {
+      "Data": {
+        "Snapshot": {
+          "Chat": [
+            {
+              "About": null,
+              "At": 1767000000000,
+              "From": "m-1",
+              "Text": "starting in a minute"
+            },
+            {
+              "About": null,
+              "At": 1767000000500,
+              "From": null,
+              "Text": "room.memberAbandoned"
+            }
+          ],
+          "Details": [
+            {
+              "AddedBy": "m-1",
+              "Alignable": true,
+              "Duration": 14720000000,
+              "Holders": [
+                {
+                  "Holding": "Exact",
+                  "Map": {
+                    "Offset": 0,
+                    "Scale": 1.0
+                  },
+                  "Member": "m-1",
+                  "Path": "/media/library/series/s01e01.mkv"
+                }
+              ],
+              "Id": "e1",
+              "QuickHash": "e59c5111c783a536",
+              "Thumbnail": null,
+              "Title": "The Long Afternoon"
+            },
+            {
+              "AddedBy": "m-2",
+              "Alignable": false,
+              "Duration": 74520000000,
+              "Holders": [
+                {
+                  "Holding": "Aligned",
+                  "Map": {
+                    "Offset": -32500000,
+                    "Scale": 1.0427093760427095
+                  },
+                  "Member": "m-2",
+                  "Path": "/media/elsewhere/quiet-harbour.pal.mkv"
+                }
+              ],
+              "Id": "e2",
+              "QuickHash": "080f0a0f16111b82",
+              "Thumbnail": "t-9",
+              "Title": "Quiet Harbour"
+            }
+          ],
+          "Entries": [
+            "e1",
+            "e2"
+          ],
+          "Leader": {
+            "Epoch": 7,
+            "Member": "m-2",
+            "Reason": "better-candidate",
+            "Since": 1767000000000
+          },
+          "Members": [
+            {
+              "Buffering": false,
+              "DriftMs": -12.0,
+              "HasAgent": true,
+              "Id": "m-1",
+              "Name": "Wren",
+              "OnBattery": false,
+              "Presence": "Here",
+              "RttMs": 28.0,
+              "Score": 118.5,
+              "ToleranceMs": 213.0
+            },
+            {
+              "Buffering": true,
+              "DriftMs": 0.0,
+              "HasAgent": false,
+              "Id": "m-2",
+              "Name": "Pilar",
+              "OnBattery": true,
+              "Presence": "Abandoned",
+              "RttMs": 96.0,
+              "Score": 71.25,
+              "ToleranceMs": 400.0
+            }
+          ],
+          "Now": 1767000000001,
+          "Playback": {
+            "At": 1767000000000,
+            "Entry": "e1",
+            "Position": 494000000,
+            "State": "Playing"
+          },
+          "Room": "r-4k7m2"
+        }
+      },
+      "Type": "Snapshot"
+    },
+    "kind": "server",
+    "name": "Snapshot"
+  },
+  {
+    "json": {
+      "Type": "Ping"
+    },
+    "kind": "server",
+    "name": "Ping"
+  },
+  {
+    "json": {
+      "Type": "Pick"
+    },
+    "kind": "server",
+    "name": "Pick"
+  },
+  {
+    "json": {
+      "Data": {
+        "Received": 1767000000014,
+        "Replied": 1767000000015,
+        "Sent": 1767000000000
+      },
+      "Type": "TimeReply"
+    },
+    "kind": "server",
+    "name": "TimeReply"
+  },
+  {
+    "json": {
+      "Data": {
+        "Member": {
+          "Buffering": true,
+          "DriftMs": 0.0,
+          "HasAgent": false,
+          "Id": "m-2",
+          "Name": "Pilar",
+          "OnBattery": true,
+          "Presence": "Abandoned",
+          "RttMs": 96.0,
+          "Score": 71.25,
+          "ToleranceMs": 400.0
+        }
+      },
+      "Type": "MemberChanged"
+    },
+    "kind": "server",
+    "name": "MemberChanged"
+  },
+  {
+    "json": {
+      "Data": {
+        "Member": "m-2"
+      },
+      "Type": "MemberGone"
+    },
+    "kind": "server",
+    "name": "MemberGone"
+  },
+  {
+    "json": {
+      "Data": {
+        "Details": [
+          {
+            "AddedBy": "m-1",
+            "Alignable": true,
+            "Duration": 14720000000,
+            "Holders": [
+              {
+                "Holding": "Exact",
+                "Map": {
+                  "Offset": 0,
+                  "Scale": 1.0
+                },
+                "Member": "m-1",
+                "Path": "/media/library/series/s01e01.mkv"
+              }
+            ],
+            "Id": "e1",
+            "QuickHash": "e59c5111c783a536",
+            "Thumbnail": null,
+            "Title": "The Long Afternoon"
+          },
+          {
+            "AddedBy": "m-2",
+            "Alignable": false,
+            "Duration": 74520000000,
+            "Holders": [
+              {
+                "Holding": "Aligned",
+                "Map": {
+                  "Offset": -32500000,
+                  "Scale": 1.0427093760427095
+                },
+                "Member": "m-2",
+                "Path": "/media/elsewhere/quiet-harbour.pal.mkv"
+              }
+            ],
+            "Id": "e2",
+            "QuickHash": "080f0a0f16111b82",
+            "Thumbnail": "t-9",
+            "Title": "Quiet Harbour"
+          }
+        ],
+        "Entries": [
+          "e1",
+          "e2"
+        ]
+      },
+      "Type": "PlaylistChanged"
+    },
+    "kind": "server",
+    "name": "PlaylistChanged"
+  },
+  {
+    "json": {
+      "Data": {
+        "Entry": {
+          "AddedBy": "m-1",
+          "Alignable": true,
+          "Duration": 14720000000,
+          "Holders": [
+            {
+              "Holding": "Exact",
+              "Map": {
+                "Offset": 0,
+                "Scale": 1.0
+              },
+              "Member": "m-1",
+              "Path": "/media/library/series/s01e01.mkv"
+            }
+          ],
+          "Id": "e1",
+          "QuickHash": "e59c5111c783a536",
+          "Thumbnail": null,
+          "Title": "The Long Afternoon"
+        }
+      },
+      "Type": "EntryChanged"
+    },
+    "kind": "server",
+    "name": "EntryChanged"
+  },
+  {
+    "json": {
+      "Data": {
+        "Entry": "e1",
+        "Holder": {
+          "Holding": "NeedsAlignment",
+          "Map": null,
+          "Member": "m-1",
+          "Path": "/media/library/films/quiet-harbour.1080p.mkv"
+        }
+      },
+      "Type": "SourceStatus"
+    },
+    "kind": "server",
+    "name": "SourceStatus/needs alignment"
+  },
+  {
+    "json": {
+      "Data": {
+        "Leader": {
+          "Epoch": 8,
+          "Member": "m-1",
+          "Reason": "heartbeat-timeout",
+          "Since": 1767000000000
+        }
+      },
+      "Type": "LeaderChanged"
+    },
+    "kind": "server",
+    "name": "LeaderChanged/somebody"
+  },
+  {
+    "json": {
+      "Data": {
+        "Leader": null
+      },
+      "Type": "LeaderChanged"
+    },
+    "kind": "server",
+    "name": "LeaderChanged/nobody"
+  },
+  {
+    "json": {
+      "Data": {
+        "At": 1767000000000,
+        "Command": "Play",
+        "Entry": "e1",
+        "Position": 0
+      },
+      "Type": "Act"
+    },
+    "kind": "server",
+    "name": "Act/Play"
+  },
+  {
+    "json": {
+      "Data": {
+        "Command": "Pause",
+        "Entry": "e1",
+        "Position": 494000000
+      },
+      "Type": "Act"
+    },
+    "kind": "server",
+    "name": "Act/Pause"
+  },
+  {
+    "json": {
+      "Data": {
+        "At": 1767000000000,
+        "Command": "Seek",
+        "Entry": "e1",
+        "Position": 600000000
+      },
+      "Type": "Act"
+    },
+    "kind": "server",
+    "name": "Act/Seek"
+  },
+  {
+    "json": {
+      "Data": {
+        "At": 1767000000000,
+        "Command": "Sync",
+        "Entry": "e3",
+        "Position": 494000000
+      },
+      "Type": "Act"
+    },
+    "kind": "server",
+    "name": "Act/Sync"
+  },
+  {
+    "json": {
+      "Data": {
+        "Command": "Stop"
+      },
+      "Type": "Act"
+    },
+    "kind": "server",
+    "name": "Act/Stop"
+  },
+  {
+    "json": {
+      "Data": {
+        "Line": {
+          "About": null,
+          "At": 1767000000000,
+          "From": "m-1",
+          "Text": "starting in a minute"
+        }
+      },
+      "Type": "Said"
+    },
+    "kind": "server",
+    "name": "Said/by a member"
+  },
+  {
+    "json": {
+      "Data": {
+        "Line": {
+          "About": null,
+          "At": 1767000000000,
+          "From": null,
+          "Text": "room.memberAbandoned"
+        }
+      },
+      "Type": "Said"
+    },
+    "kind": "server",
+    "name": "Said/by the room"
+  },
+  {
+    "json": {
+      "Data": {
+        "Reason": "UnknownRoom"
+      },
+      "Type": "Rejected"
+    },
+    "kind": "server",
+    "name": "Rejected/\"UnknownRoom\""
+  },
+  {
+    "json": {
+      "Data": {
+        "Reason": "UnknownEntry"
+      },
+      "Type": "Rejected"
+    },
+    "kind": "server",
+    "name": "Rejected/\"UnknownEntry\""
+  },
+  {
+    "json": {
+      "Data": {
+        "Reason": "UnknownMember"
+      },
+      "Type": "Rejected"
+    },
+    "kind": "server",
+    "name": "Rejected/\"UnknownMember\""
+  },
+  {
+    "json": {
+      "Data": {
+        "Reason": "Superseded"
+      },
+      "Type": "Rejected"
+    },
+    "kind": "server",
+    "name": "Rejected/\"Superseded\""
+  },
+  {
+    "json": {
+      "Data": {
+        "Reason": "StaleEpoch"
+      },
+      "Type": "Rejected"
+    },
+    "kind": "server",
+    "name": "Rejected/\"StaleEpoch\""
+  },
+  {
+    "json": {
+      "Data": {
+        "Reason": "TooFast"
+      },
+      "Type": "Rejected"
+    },
+    "kind": "server",
+    "name": "Rejected/\"TooFast\""
+  },
+  {
+    "json": {
+      "State": "Idle"
+    },
+    "kind": "piece",
+    "name": "Playback/Idle"
+  },
+  {
+    "json": {
+      "Entry": "e1",
+      "Position": 494000000,
+      "State": "Paused"
+    },
+    "kind": "piece",
+    "name": "Playback/Paused"
+  },
+  {
+    "json": {
+      "Entry": "e1",
+      "Position": 494000000,
+      "State": "Waiting"
+    },
+    "kind": "piece",
+    "name": "Playback/Waiting"
+  },
+  {
+    "json": "Here",
+    "kind": "piece",
+    "name": "Presence/Here"
+  },
+  {
+    "json": "Abandoned",
+    "kind": "piece",
+    "name": "Presence/Abandoned"
+  },
+  {
+    "json": "Exact",
+    "kind": "piece",
+    "name": "Holding/\"Exact\""
+  },
+  {
+    "json": "NeedsAlignment",
+    "kind": "piece",
+    "name": "Holding/\"NeedsAlignment\""
+  },
+  {
+    "json": "Aligning",
+    "kind": "piece",
+    "name": "Holding/\"Aligning\""
+  },
+  {
+    "json": "Aligned",
+    "kind": "piece",
+    "name": "Holding/\"Aligned\""
+  },
+  {
+    "json": "initial",
+    "kind": "piece",
+    "name": "LeaderChangeReason/Initial"
+  },
+  {
+    "json": "left",
+    "kind": "piece",
+    "name": "LeaderChangeReason/Left"
+  },
+  {
+    "json": "ineligible",
+    "kind": "piece",
+    "name": "LeaderChangeReason/Ineligible"
+  },
+  {
+    "json": "heartbeat-timeout",
+    "kind": "piece",
+    "name": "LeaderChangeReason/HeartbeatTimeout"
+  },
+  {
+    "json": "stalled",
+    "kind": "piece",
+    "name": "LeaderChangeReason/Stalled"
+  },
+  {
+    "json": "better-candidate",
+    "kind": "piece",
+    "name": "LeaderChangeReason/BetterCandidate"
+  },
+  {
+    "json": {
+      "Offset": 0,
+      "Scale": 1.0
+    },
+    "kind": "piece",
+    "name": "SourceMap/identity"
+  },
+  {
+    "json": {
+      "Holding": "Aligned",
+      "Map": {
+        "Offset": -32500000,
+        "Scale": 1.0
+      },
+      "Member": "m-7",
+      "Path": "/srv/films/la-ciudad.mkv"
+    },
+    "kind": "piece",
+    "name": "Holder/with a path"
+  },
+  {
+    "json": "Room",
+    "kind": "piece",
+    "name": "AttachmentKind/Room"
+  },
+  {
+    "json": "Agent",
+    "kind": "piece",
+    "name": "AttachmentKind/Agent"
+  }
+]

@@ -1,0 +1,30 @@
+{
+  "name": "alavez-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The room: playlist, availability, chat and invitations. Not a player.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "stub": "vite-node stub/main.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "preact": "^10.27.2"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "@types/ws": "^8.18.1",
+    "happy-dom": "^21.0.4",
+    "typescript": "^5.9.3",
+    "vite": "^7.1.12",
+    "vite-node": "^3.2.4",
+    "vitest": "^3.2.4",
+    "ws": "^8.19.0"
+  }
+}

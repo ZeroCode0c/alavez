@@ -64,6 +64,9 @@ pub struct MemberInfo {
     pub buffering: bool,
     /// Whether they are on battery, which costs them a little in the score.
     pub on_battery: bool,
+    /// How far their playback sits from where the room said it should be, in milliseconds;
+    /// positive is ahead. Their own measurement, relayed.
+    pub drift_ms: f64,
 }
 
 /// One playlist entry.
@@ -161,9 +164,18 @@ pub enum Playback {
 #[serde(rename_all = "PascalCase")]
 pub struct ChatLine {
     /// Who said it, or nobody when the room is narrating.
+    ///
+    /// A client must look `text` up in its catalogue **only** when this is `None`. Otherwise
+    /// anybody could type `room.memberLeft` and the room would appear to have said it.
     pub from: Option<MemberId>,
     /// What was said, or the key of what the room is saying.
     pub text: String,
+    /// Who the room is narrating *about*, when it is narrating about somebody.
+    ///
+    /// Separate from `from` precisely so narration can name a person without a member ever
+    /// being able to put words in the room's mouth: the room's lines are the ones with no
+    /// `from`, and this is the only slot their text has.
+    pub about: Option<MemberId>,
     /// When.
     pub at: WireTime,
 }

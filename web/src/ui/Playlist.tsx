@@ -1,0 +1,171 @@
+/**
+ * The playlist: one row per entry, each saying whose problem it is.
+ *
+ * The outline's colour comes from `describeAvailability` and from nowhere else, and the row
+ * repeats it in words underneath, because colour never carries the meaning alone.
+ */
+
+import { Frame } from './NowPlaying.js';
+import { PlayIcon, PlusIcon } from './icons.js';
+import { clockText } from '../room/playback.js';
+import { describeAvailability, matchedCopy } from '../room/availability.js';
+import type { Actions } from './actions.js';
+import type { Speaker } from '../i18n/index.js';
+import type { EntryId, MemberId } from '../wire/ids.js';
+import type { EntryInfo, MemberInfo } from '../wire/types.js';
+
+export interface PlaylistProps {
+    readonly entries: readonly EntryInfo[];
+    readonly members: readonly MemberInfo[];
+    readonly me: MemberId | null;
+    /** Which entry the room is on, when it is on one. */
+    readonly current: EntryId | null;
+    /** Whether this machine's agent is attached, which is what can open a file dialog. */
+    readonly hasAgent: boolean;
+    /** What went wrong the last time the agent was asked, if anything. */
+    readonly speaker: Speaker;
+    readonly actions: Actions;
+}
+
+export const Playlist = ({
+    entries,
+    members,
+    me,
+    current,
+    hasAgent,
+    speaker,
+    actions,
+}: PlaylistProps) => {
+    const { t } = speaker;
+    return (
+        <main class="playlist">
+            <div class="heading">
+                <h2>{t('playlist.heading', { count: entries.length })}</h2>
+                {entries.length > 1 ? <span class="heading__hint">{t('playlist.reorder.hint')}</span> : null}
+            </div>
+
+            {entries.length === 0 ? <p class="empty">{t('playlist.empty')}</p> : null}
+
+            {entries.map((entry, index) => (
+                <Row
+                    key={entry.Id}
+                    entry={entry}
+                    index={index}
+                    last={index === entries.length - 1}
+                    members={members}
+                    me={me}
+                    playing={current === entry.Id}
+                    speaker={speaker}
+                    actions={actions}
+                />
+            ))}
+
+            <button type="button" class="add" onClick={actions.addVideos} disabled={!hasAgent}>
+                <PlusIcon />
+                {hasAgent ? t('playlist.add') : t('playlist.addNeedsAgent')}
+            </button>
+        </main>
+    );
+};
+
+interface RowProps {
+    readonly entry: EntryInfo;
+    readonly index: number;
+    readonly last: boolean;
+    readonly members: readonly MemberInfo[];
+    readonly me: MemberId | null;
+    readonly playing: boolean;
+    readonly speaker: Speaker;
+    readonly actions: Actions;
+}
+
+const Row = ({ entry, index, last, members, me, playing, speaker, actions }: RowProps) => {
+    const { t, say } = speaker;
+    const availability = describeAvailability(entry, members, me);
+    const copy = matchedCopy(entry, me);
+
+    const classes = [
+        'entry',
+        `entry--${availability.whose}`,
+        availability.dashed ? 'entry--dashed' : '',
+    ]
+        .filter((c) => c !== '')
+        .join(' ');
+
+    return (
+        <article class={classes}>
+            <div class="entry__thumb">
+                <Frame entry={entry} speaker={speaker} />
+                <span class="entry__length">{clockText(entry.Duration)}</span>
+            </div>
+
+            <div class="entry__what">
+                <span class="entry__title" title={t('playlist.copy', { hash: entry.QuickHash })}>
+                    {entry.Title}
+                </span>
+                {/*
+                 * The path of the copy you matched, straight from `Holder.Path`. Showing it is
+                 * the point: it is how anybody can see which copy each member brought.
+                 */}
+                {copy.path === null ? (
+                    <span class="entry__path entry__path--missing">{t('playlist.sittingOut')}</span>
+                ) : (
+                    <span class="entry__path" title={copy.path}>
+                        {copy.path}
+                    </span>
+                )}
+            </div>
+
+            <div class="entry__availability">
+                <span class="entry__headline">{say(availability.headline)}</span>
+                <span class="entry__note">{say(availability.note)}</span>
+            </div>
+
+            <div class="entry__do">
+                <button
+                    type="button"
+                    class="tiny"
+                    aria-label={t('playlist.moveUp', { title: entry.Title })}
+                    disabled={index === 0}
+                    onClick={() => actions.move(entry.Id, index - 1)}
+                >
+                    ↑
+                </button>
+                <button
+                    type="button"
+                    class="tiny"
+                    aria-label={t('playlist.moveDown', { title: entry.Title })}
+                    disabled={last}
+                    onClick={() => actions.move(entry.Id, index + 1)}
+                >
+                    ↓
+                </button>
+                <button
+                    type="button"
+                    class="tiny"
+                    aria-label={t('playlist.remove', { title: entry.Title })}
+                    onClick={() => actions.remove(entry.Id)}
+                >
+                    ×
+                </button>
+                {playing ? (
+                    <span class="entry__playing">{t('playlist.playing')}</span>
+                ) : (
+                    /*
+                     * Enabled for everybody, always. Anybody may start an entry whether or not
+                     * everybody can play it: whoever cannot sits that one out.
+                     */
+                    <button
+                        type="button"
+                        class="watch"
+                        aria-label={t('playlist.watchEntry', { title: entry.Title })}
+                        onClick={() => actions.watch(entry.Id)}
+                    >
+                        <PlayIcon />
+                        {t('playlist.watch')}
+                    </button>
+                )}
+            </div>
+        </article>
+    );
+};

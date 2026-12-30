@@ -71,6 +71,12 @@ pub enum Effect {
     Broadcast(Box<ServerFrame>),
     /// Send this to one member, on every connection they have.
     ToMember(MemberId, Box<ServerFrame>),
+    /// Send this to one member's **agent** connection only, and to nothing else.
+    ///
+    /// Separate from `ToMember` because the agent is the only thing that touches files: a
+    /// frame meant for it must not also reach the browser, which has no business opening a
+    /// file dialog and no way to answer one.
+    ToAgent(MemberId, Box<ServerFrame>),
     /// Correlate this member's audio against the entry's feature track, off the room's task.
     ///
     /// The room never does this work itself: it is tens of millions of float operations, and
@@ -355,8 +361,8 @@ impl Room {
             let _ = stale;
         }
         match arrival {
-            Arrival::Joined => self.narrate("room.memberJoined", now),
-            Arrival::Returned => self.narrate("room.memberReturned", now),
+            Arrival::Joined => self.narrate("room.memberJoined", Some(who.clone()), now),
+            Arrival::Returned => self.narrate("room.memberReturned", Some(who.clone()), now),
             Arrival::Attached => {}
         }
         effects.extend(self.settle(now));
@@ -370,7 +376,7 @@ impl Room {
         }
         self.metrics.remove(who);
         self.buffering.remove(who);
-        self.narrate("room.memberLeft", now);
+        self.narrate("room.memberLeft", Some(who.clone()), now);
 
         let mut effects = vec![Effect::Broadcast(Box::new(ServerFrame::MemberGone {
             member: who.clone(),
@@ -386,7 +392,7 @@ impl Room {
         };
         if last {
             self.buffering.insert(who.clone(), false);
-            self.narrate("room.memberAbandoned", now);
+            self.narrate("room.memberAbandoned", Some(who.clone()), now);
         }
         self.settle(now)
     }
@@ -757,6 +763,7 @@ impl Room {
         let line = ChatLine {
             from: Some(who.clone()),
             text,
+            about: None,
             at: self.wire(now),
         };
         self.push_chat(line.clone());
@@ -764,13 +771,33 @@ impl Room {
     }
 
     /// Writes a line in the room's own voice, as a translation key.
-    fn narrate(&mut self, key: &str, now: Instant) {
+    ///
+    /// The room's lines are exactly the ones with no `from`, which is what a client keys its
+    /// catalogue lookup on; `about` is the only slot their text has for a person. Keeping the
+    /// two apart is what stops anybody typing `room.memberLeft` into the chat and having the
+    /// room appear to say it.
+    fn narrate(&mut self, key: &str, about: Option<MemberId>, now: Instant) {
         let line = ChatLine {
             from: None,
             text: key.to_string(),
+            about,
             at: self.wire(now),
         };
         self.push_chat(line);
+    }
+
+    /// Relays a request for the file dialog to this member's own agent.
+    ///
+    /// The room half asks, the agent half answers with `AddEntries`. Nobody else hears it, and
+    /// a member with no agent attached gets nothing, because there is nothing to ask.
+    pub fn pick_files(&mut self, who: &MemberId) -> Vec<Effect> {
+        let Some(member) = self.roster.get(who) else {
+            return Vec::new();
+        };
+        if !member.attachments().has_agent() {
+            return Vec::new();
+        }
+        vec![Effect::ToAgent(who.clone(), Box::new(ServerFrame::Pick))]
     }
 
     fn push_chat(&mut self, line: ChatLine) {
@@ -1003,6 +1030,7 @@ impl Room {
                     tolerance_ms: tolerance_ms(metrics, DEFAULT_PING_MS),
                     buffering: self.buffering.get(id).copied().unwrap_or(false),
                     on_battery: metrics.is_some_and(|m| m.on_battery),
+                    drift_ms: metrics.map_or(0.0, |m| m.drift_ms),
                 }
             })
             .collect()

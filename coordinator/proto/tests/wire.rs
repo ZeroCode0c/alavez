@@ -141,6 +141,7 @@ fn a_snapshot_round_trips_whole() {
             tolerance_ms: 213.0,
             buffering: false,
             on_battery: true,
+            drift_ms: -12.0,
         }],
         entries: vec!["e1".to_string().into()],
         details: vec![EntryInfo {
@@ -175,6 +176,7 @@ fn a_snapshot_round_trips_whole() {
         chat: vec![ChatLine {
             from: None,
             text: "room.memberAbandoned".to_string(),
+            about: Some(me.clone()),
             at: WireTime(1_767_000_000_000),
         }],
         now: WireTime(1_767_000_000_001),
@@ -250,4 +252,48 @@ fn a_holder_carries_the_path_and_says_so_in_pascal_case() {
             "Path": "/srv/films/la-ciudad.mkv"
         })
     );
+}
+
+/// The two frames that open a file dialog, pinned.
+///
+/// Neither carries a payload, so the only thing that can be wrong about them is the tag — and
+/// the tag is the whole message.
+#[test]
+fn asking_for_the_file_dialog_is_a_bare_tag_in_both_directions() {
+    assert_eq!(
+        to_value(&ClientFrame::PickFiles),
+        json!({ "Type": "PickFiles" })
+    );
+    assert_eq!(to_value(&ServerFrame::Pick), json!({ "Type": "Pick" }));
+}
+
+/// The room's narration names its subject in a field that a member's line cannot reach.
+#[test]
+fn narration_names_its_subject_and_a_members_line_does_not() {
+    let narration = ChatLine {
+        from: None,
+        text: "room.memberAbandoned".to_string(),
+        about: Some(MemberId("m-3".to_string())),
+        at: WireTime(1_767_000_000_000),
+    };
+    assert_eq!(
+        to_value(&narration),
+        json!({
+            "From": null,
+            "Text": "room.memberAbandoned",
+            "About": "m-3",
+            "At": 1_767_000_000_000_i64
+        })
+    );
+
+    // A client keys its catalogue lookup on `From` being null, so this one is rendered
+    // verbatim however much it looks like a key.
+    let forged = ChatLine {
+        from: Some(MemberId("m-9".to_string())),
+        text: "room.memberAbandoned".to_string(),
+        about: None,
+        at: WireTime(1_767_000_000_000),
+    };
+    assert_eq!(to_value(&forged)["From"], json!("m-9"));
+    assert_eq!(to_value(&forged)["About"], json!(null));
 }

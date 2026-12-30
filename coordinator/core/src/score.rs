@@ -124,6 +124,7 @@ mod tests {
             jitter_ms: jitter,
             buffering_events: buffering,
             on_battery: battery,
+            drift_ms: 0.0,
         }
     }
 

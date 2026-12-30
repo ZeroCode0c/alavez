@@ -37,6 +37,7 @@ fn metrics(rtt: f64) -> Metrics {
         jitter_ms: 1.0,
         buffering_events: 0,
         on_battery: false,
+        drift_ms: 0.0,
     }
 }
 
@@ -653,4 +654,78 @@ fn a_stranger_cannot_add_to_a_playlist_they_are_not_in() {
 
     assert!(effects.is_empty());
     assert!(room.playlist().is_empty());
+}
+
+// ---- the file dialog, and the room's own voice ----------------------------------------
+
+#[test]
+fn the_dialog_request_reaches_the_agent_and_nothing_else() {
+    let now = Instant::now();
+    let mut room = populated(2, now);
+
+    let effects = room.pick_files(&member(1));
+
+    assert_eq!(
+        effects,
+        vec![Effect::ToAgent(
+            member(1),
+            Box::new(ServerFrame::Pick)
+        )],
+        "the browser has no business opening a file dialog"
+    );
+}
+
+#[test]
+fn asking_for_a_dialog_with_no_agent_attached_asks_nobody() {
+    let now = Instant::now();
+    let mut room = new_room(now);
+    room.hello(None, member(1), "p1".into(), AttachmentKind::Room, AttachmentId(1), now);
+
+    assert!(room.pick_files(&member(1)).is_empty());
+    assert!(room.pick_files(&member(9)).is_empty(), "nor for a stranger");
+}
+
+#[test]
+fn the_room_names_who_it_is_talking_about_without_speaking_as_them() {
+    let now = Instant::now();
+    let mut room = populated(1, now);
+    room.leave(&member(1), now);
+
+    let narration: Vec<_> = room
+        .snapshot(now)
+        .chat
+        .into_iter()
+        .filter(|l| l.from.is_none())
+        .collect();
+
+    assert!(!narration.is_empty());
+    for line in &narration {
+        assert_eq!(
+            line.about,
+            Some(member(1)),
+            "the room narrated about nobody: {line:?}"
+        );
+        assert_eq!(line.from, None, "the room spoke as a member");
+    }
+}
+
+#[test]
+fn a_member_cannot_put_words_in_the_rooms_mouth() {
+    // The attack: type a catalogue key and have clients render it as narration. The defence is
+    // that a client looks `text` up only when `from` is None, and a member's line always has
+    // one — so this test pins the only thing the room can promise.
+    let now = Instant::now();
+    let mut room = populated(1, now);
+
+    room.say(&member(1), "room.memberLeft".to_string(), now);
+
+    let forged = room
+        .snapshot(now)
+        .chat
+        .into_iter()
+        .find(|l| l.text == "room.memberLeft")
+        .expect("the line was said");
+
+    assert_eq!(forged.from, Some(member(1)), "a member's line lost its author");
+    assert_eq!(forged.about, None, "a member's line gained a subject");
 }

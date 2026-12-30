@@ -71,6 +71,12 @@ pub struct Metrics {
     pub buffering_events: u32,
     /// Whether the machine is on battery.
     pub on_battery: bool,
+    /// How far this member's own playback sits from where the room said it should be, in
+    /// milliseconds; positive is ahead.
+    ///
+    /// Measured by the agent against the reference it was given, not computed by the
+    /// coordinator from anything it guessed. Zero when nothing is playing.
+    pub drift_ms: f64,
 }
 
 /// What the room tells the players to do.
@@ -216,6 +222,14 @@ pub enum ClientFrame {
         /// Where to.
         position: ContentTicks,
     },
+    /// Asks this member's own agent to open its desktop file dialog.
+    ///
+    /// Sent by the *room* half of a member, relayed by the coordinator to the *agent* half of
+    /// the same member and to nobody else. It carries nothing, because there is nothing to
+    /// say: the agent owns the dialog, the paths, the hashes and the thumbnails, and answers
+    /// with [`ClientFrame::AddEntries`]. The web never learns a path it was not shown in a
+    /// snapshot, and never gains a way to read somebody else's filesystem.
+    PickFiles,
     /// What this member has for an entry.
     Declare(SourceDeclaration),
     /// Thirty seconds of SPFP1 features from the member's own copy, to be correlated against
@@ -341,6 +355,11 @@ pub enum ServerFrame {
         /// Who, when anybody.
         leader: Option<LeaderInfo>,
     },
+    /// Open the file dialog: the other half of this member asked for it.
+    ///
+    /// Only ever sent to an [`AttachmentKind::Agent`], and only to the member who asked. It is
+    /// not a command about playback and carries no epoch.
+    Pick,
     /// Do this.
     Act(Command),
     /// Somebody said something, or the room did.

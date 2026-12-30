@@ -1,0 +1,177 @@
+/**
+ * @vitest-environment happy-dom
+ *
+ * The room, drawn.
+ *
+ * Everything else here tests a decision; this tests that the decisions reach the page. The
+ * assertion with the most behind it is the last one: **there is no player in the room.** No
+ * `<video>`, no `<audio>`, no `<source>` — everything that used to exist so a browser could
+ * decode somebody's Matroska is gone, and a test is cheaper than remembering.
+ */
+
+import { afterEach, describe, expect, it } from 'vitest';
+import { render } from 'preact';
+import { Room } from '../src/ui/Room.js';
+import { Clock } from '../src/room/clock.js';
+import { EMPTY_ROOM, reduce } from '../src/room/reducer.js';
+import { StubRoom, type Sink } from '../stub/room.js';
+import { decodeServerFrame } from '../src/wire/codec.js';
+import { speakerFor } from '../src/i18n/index.js';
+import type { Actions } from '../src/ui/actions.js';
+import type { LinkState } from '../src/room/connection.js';
+import type { RoomToken } from '../src/wire/ids.js';
+
+const nothing: Actions = {
+    watch: () => {},
+    pause: () => {},
+    resume: () => {},
+    remove: () => {},
+    move: () => {},
+    say: () => {},
+    rename: () => {},
+    addVideos: () => {},
+    leave: () => {},
+};
+
+/** A room as the stub coordinator would hand it over, through the real codec. */
+const arrive = (): LinkState => {
+    const room = new StubRoom({ token: 'demo' as RoomToken, now: () => 1_767_000_000_000 });
+    let state = EMPTY_ROOM;
+    const sink: Sink = { send: (text) => void (state = reduce(state, decodeServerFrame(text))), close: () => {} };
+    const conn = room.open(sink);
+    room.receive(
+        conn,
+        JSON.stringify({ Type: 'Hello', Data: { Room: 'demo', Member: null, Kind: 'Room', Name: 'Guest' } }),
+    );
+    const entry = state.snapshot?.Entries[0];
+    if (entry !== undefined) room.receive(conn, JSON.stringify({ Type: 'Play', Data: { Entry: entry, From: null } }));
+    return {
+        phase: 'here',
+        ending: null,
+        room: state,
+        freshIdentity: false,
+        attempt: 0,
+        retryAt: null,
+        malformed: 0,
+    };
+};
+
+let host: HTMLElement | null = null;
+
+const draw = (link: LinkState, language: 'en' | 'es' = 'en'): HTMLElement => {
+    host = document.createElement('div');
+    document.body.append(host);
+    render(
+        <Room
+            link={link}
+            inviteUrl="http://room.invalid/n/demo"
+            clock={new Clock(() => 1_767_000_000_000)}
+            speaker={speakerFor(language)}
+            actions={nothing}
+        />,
+        host,
+    );
+    return host;
+};
+
+afterEach(() => {
+    if (host !== null) render(null, host);
+    host?.remove();
+    host = null;
+});
+
+describe('the room on the page', () => {
+    it('draws one row per playlist entry', () => {
+        const page = draw(arrive());
+        expect(page.querySelectorAll('.entry')).toHaveLength(5);
+    });
+
+    it('paints each outline from this client\'s own id', () => {
+        const page = draw(arrive());
+        const outlines = [...page.querySelectorAll('.entry')].map((row) =>
+            ['you', 'them', 'nobody'].find((whose) => row.classList.contains(`entry--${whose}`)),
+        );
+        expect(outlines).toEqual(['nobody', 'nobody', 'you', 'them', 'them']);
+    });
+
+    it('dashes the rows where a copy is a different rip, and only those', () => {
+        const page = draw(arrive());
+        const dashed = [...page.querySelectorAll('.entry')].map((row) => row.classList.contains('entry--dashed'));
+        expect(dashed).toEqual([false, true, false, true, false]);
+    });
+
+    it('says in words what the colour says, on every row', () => {
+        const page = draw(arrive());
+        const headlines = [...page.querySelectorAll('.entry__headline')].map((n) => n.textContent);
+        expect(headlines).toEqual(['Everyone (4)', 'Everyone (4)', 'You do not have it', '3 of 4', 'Only you']);
+    });
+
+    it('shows the path of the copy you matched', () => {
+        const page = draw(arrive());
+        const paths = [...page.querySelectorAll('.entry__path')].map((n) => n.textContent);
+        expect(paths[0]).toBe('/media/library/long-afternoon/01.mkv');
+        // The one you do not have has no path to show, so it says that instead.
+        expect(paths[2]).toBe('you do not have it — you sit this one out');
+    });
+
+    it('gives every entry a way to start it, and marks the one that is playing', () => {
+        const page = draw(arrive());
+        expect(page.querySelectorAll('.watch')).toHaveLength(4);
+        expect(page.querySelector('.entry__playing')?.textContent).toBe('playing');
+    });
+
+    it('lists everybody in the room, unreachable people included', () => {
+        const page = draw(arrive());
+        expect(page.querySelectorAll('.member')).toHaveLength(4);
+    });
+
+    it('has exactly one text field for typing into, and it is the chat', () => {
+        // The only text field in the whole interface is the chat box, unless the room is
+        // asking who you are.
+        const page = draw(arrive());
+        const fields = [...page.querySelectorAll('input')];
+        expect(fields).toHaveLength(1);
+        expect(fields[0]?.id).toBe('chat-field');
+    });
+
+    it('asks who you are on a first arrival, with the name already filled in', () => {
+        const page = draw({ ...arrive(), freshIdentity: true });
+        const name = page.querySelector<HTMLInputElement>('#your-name');
+        expect(name?.value).toBe('Guest');
+    });
+
+    it('says the same things in Spanish', () => {
+        const page = draw(arrive(), 'es');
+        const headlines = [...page.querySelectorAll('.entry__headline')].map((n) => n.textContent);
+        expect(headlines).toEqual(['Todos (4)', 'Todos (4)', 'A ti te falta', '3 de 4', 'Sólo tú']);
+        expect(page.querySelector('.bar__count')?.textContent).toBe('4 en la sala');
+    });
+
+    it('keeps the room on screen, dimmed, while the socket is away', () => {
+        const page = draw({ ...arrive(), phase: 'waiting', attempt: 1, retryAt: Date.now() + 500 });
+        expect(page.querySelector('.room')?.classList.contains('room--stale')).toBe(true);
+        expect(page.querySelectorAll('.entry')).toHaveLength(5);
+        expect(page.querySelector('.banner')?.textContent).toContain('the connection dropped');
+    });
+
+    it('says plainly when a link opens no room, and offers nothing else', () => {
+        const page = draw({ ...arrive(), phase: 'over', ending: 'unknown-room' });
+        expect(page.querySelector('.closed')?.textContent).toContain('does not open a room');
+        expect(page.querySelectorAll('.entry')).toHaveLength(0);
+    });
+
+    it('is not a player', () => {
+        const page = draw(arrive());
+        expect(page.querySelectorAll('video, audio, source, track, canvas')).toHaveLength(0);
+    });
+
+    it('offers nothing that implies an owner, an admin or a permission', () => {
+        // Nobody owns a room. If one of these ever appears, PHILOSOPHY.md has been
+        // contradicted and this test should be the first thing that argues back.
+        const page = draw(arrive());
+        const words = (page.textContent ?? '').toLowerCase();
+        for (const forbidden of ['admin', 'owner', 'host', 'kick', 'permission', 'moderat']) {
+            expect(words, forbidden).not.toContain(forbidden);
+        }
+    });
+});

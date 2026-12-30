@@ -798,7 +798,20 @@ impl Room {
         if position < duration {
             return Vec::new();
         }
-        self.stop(now)
+
+        // Which it was matters, because "that one is over" and "all of them are over" are
+        // different news and the room looks identical either way: idle, with a playlist.
+        let last = self.playlist.last().is_some_and(|e| e.id == entry);
+        let mut effects = self.stop(now);
+        effects.push(self.narrate_now(
+            if last {
+                "room.playlistEnded"
+            } else {
+                "room.filmEnded"
+            },
+            now,
+        ));
+        effects
     }
 
     /// Records that a member is or is not filling its buffer.
@@ -947,6 +960,23 @@ impl Room {
     /// catalogue lookup on; `about` is the only slot their text has for a person. Keeping the
     /// two apart is what stops anybody typing `room.memberLeft` into the chat and having the
     /// room appear to say it.
+    /// The same, said out loud rather than only kept.
+    ///
+    /// [`Self::narrate`] puts a line in the history and leaves it to the next snapshot to
+    /// carry it, which is fine for news that keeps. The end of a film is not that: it is the
+    /// answer to "why did the picture stop", and an answer that arrives at the next snapshot
+    /// is an answer nobody connects to the question.
+    fn narrate_now(&mut self, key: &str, now: Instant) -> Effect {
+        let line = ChatLine {
+            from: None,
+            text: key.to_string(),
+            about: None,
+            at: self.wire(now),
+        };
+        self.push_chat(line.clone());
+        Effect::Broadcast(Box::new(ServerFrame::Said { line }))
+    }
+
     fn narrate(&mut self, key: &str, about: Option<MemberId>, now: Instant) {
         let line = ChatLine {
             from: None,

@@ -1465,3 +1465,51 @@ fn an_agent_speaks_only_to_its_own_member() {
         "a notice from somebody who is not in the room was relayed"
     );
 }
+
+#[test]
+fn the_room_says_which_kind_of_ending_it_was() {
+    // Idle with a playlist looks the same whether one film ended or the last one did, and the
+    // picture stopping without a word is the kind of silence a person reads as a fault.
+    let now = Instant::now();
+    let mut room = populated(2, now);
+    room.add_entries(
+        &member(1),
+        vec![
+            (entry_id(1), film("Una", "aaaa0000bbbb1111", "/f/a.mkv", 60)),
+            (
+                entry_id(2),
+                film("Otra", "cccc2222dddd3333", "/f/b.mkv", 60),
+            ),
+        ],
+        now,
+    );
+
+    let said = |effects: &[Effect]| -> Vec<String> {
+        effects
+            .iter()
+            .filter_map(|e| match e {
+                Effect::Broadcast(frame) => match frame.as_ref() {
+                    ServerFrame::Said { line } if line.from.is_none() => Some(line.text.clone()),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect()
+    };
+
+    room.play(&entry_id(1), ContentTicks(0), now);
+    let first = room.tick(now + Duration::from_secs(61));
+    assert_eq!(
+        said(&first),
+        vec!["room.filmEnded".to_string()],
+        "the first of two endings was announced as the last"
+    );
+
+    room.play(&entry_id(2), ContentTicks(0), now + Duration::from_secs(70));
+    let second = room.tick(now + Duration::from_secs(132));
+    assert_eq!(
+        said(&second),
+        vec!["room.playlistEnded".to_string()],
+        "the last ending was announced as an ordinary one"
+    );
+}

@@ -53,6 +53,10 @@ All notable changes to this project are documented here. The format follows
   seconds, whichever is kinder, or one per cent once a frame-rate conversion is allowed for),
   and says which entry it might belong to. It does not decide: two episodes of the same length
   would be decided wrong, and that is written down as a test.
+- **The room says which kind of ending it was.** Idle with a playlist looks identical whether
+  one film ended or the last one did, and a picture that stops without a word is the kind of
+  silence a person reads as a fault. Two lines in the room's own voice, said at once rather
+  than kept for the next snapshot, because they are the answer to "why did it stop".
 - **A film that ends no longer breaks the room.** Nothing noticed the last frame: the
   position went on being extrapolated past it, and every player reported that it had stopped
   playing -- which to the election is what a broken leader looks like, so three seconds later

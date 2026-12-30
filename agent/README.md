@@ -37,6 +37,28 @@ copies out of a browser is an address and not a scheme they chose. Lines on stan
 read whether or not it is a terminal, so a script or a wrapper can drive this as well as a
 person can.
 
+### Being started by the room instead of by hand
+
+`alavez://watch?url=<the invite link>` is that same link, wrapped so a browser can route it.
+The room's *Open in mpv* button hands one over; `desktop/alavez.desktop` is what claims the
+scheme, and `src/link.ts` unwraps it back into exactly the room it came from. The Nix package
+installs the entry and rewrites its `Exec` to the absolute path of the wrapper, so the handover
+does not depend on the desktop session's `PATH`. By hand, per user and without root:
+
+```sh
+sed "s|^Exec=alavez-agent |Exec=$(command -v alavez-agent) |" desktop/alavez.desktop \
+    > ~/.local/share/applications/alavez.desktop
+update-desktop-database ~/.local/share/applications
+xdg-mime default alavez.desktop x-scheme-handler/alavez
+xdg-open "alavez://watch?url=$(printf %s 'http://127.0.0.1:8347/n/TOKEN' | jq -sRr @uri)"
+```
+
+Unlike the Jellyfin fork this mechanism comes from, the entry says `Terminal=false` and needs
+no helper to go looking for a terminal emulator: started with no tty at all and stdin already
+at end of file, the agent joins the room and stays. mpv is its window and the OSD is its
+interface. A scheme nothing has claimed, though, does nothing and says nothing — which is why
+the room keeps the command visible under the button.
+
 ```
 alavez-agent watch <room-url> [options]
 
@@ -72,6 +94,7 @@ src/connection.ts   one WebSocket, reopened when it drops
 src/upload.ts       the two things too big for a frame: the frame and the feature track
 src/agent.ts        the whole of it, holding no policy
 src/stub/           a coordinator that is not one: real frames, no decisions worth the name
+desktop/            the entry that claims alavez://, so the room can start this
 ```
 
 Nothing in `src/proto.ts` may be added to, renamed or reinterpreted. `test/wire-corpus.json` is

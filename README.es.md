@@ -57,6 +57,11 @@ nix run github:ZeroCode0c/alavez#agent -- watch <enlace> --file <tu copia>
 es la invitación: pásasela a quienes vais a ver la película y apunta ahí el agente de cada
 quien. Entrar es ese enlace y nada más; no hay una segunda cosa que configurar.
 
+**Sin abrir una terminal.** Una vez instalado, el paquete del agente se queda con los enlaces
+`alavez://`, y el botón *Abrir en mpv* de la sala se la entrega. El comando sigue impreso
+debajo del botón, porque un esquema que nadie ha reclamado en la máquina no hace nada en
+absoluto y tampoco lo dice.
+
 En NixOS, como servicio:
 
 ```nix

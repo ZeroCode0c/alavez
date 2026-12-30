@@ -94,6 +94,20 @@ describe('the room on the page', () => {
         expect(command).toContain('http://room.invalid/n/demo');
     });
 
+    it('offers a button that starts the agent, with the command still under it', () => {
+        // The command alone was the dead end: a browser cannot run one, so the room's answer to
+        // "no agent" was homework. The button hands the room over through the alavez:// scheme
+        // the agent registers for. The command stays underneath on purpose -- a scheme nothing
+        // has claimed does nothing at all, silently, and that must not read as a broken room.
+        const page = draw(arrive());
+        const open = page.querySelector<HTMLAnchorElement>('.add__how a');
+        expect(open?.getAttribute('href')).toBe(
+            `alavez://watch?url=${encodeURIComponent('http://room.invalid/n/demo')}`,
+        );
+        expect(page.querySelector('.add__nothing')?.textContent).toContain('nothing happened');
+        expect(page.querySelector('.add__how code')?.textContent).toContain('alavez-agent watch');
+    });
+
     it('draws one row per playlist entry', () => {
         const page = draw(arrive());
         expect(page.querySelectorAll('.entry')).toHaveLength(5);

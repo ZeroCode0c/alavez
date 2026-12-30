@@ -28,6 +28,9 @@ All notable changes to this project are documented here. The format follows
 - `agent`: the local half of a member. It holds the files, holds `mpv`, and obeys the room.
   It decides nothing: it never pauses the room, never waits for anybody and never picks what
   plays.
+- An `alavez://` scheme and the desktop entry that claims it, so the room's *Open in mpv*
+  button starts the agent. `alavez://watch?url=<the invite link>` is the one invite link with
+  a wrapper a browser can route, and it reads back as exactly the room it wraps.
 
 ### Fixed
 
@@ -45,6 +48,15 @@ All notable changes to this project are documented here. The format follows
 - **The room says how to bring an agent to it.** "Add videos -- needs the agent on your
   machine" was a disabled button with nothing beside it saying what to run. The command is
   there now, with this room's own link already in it.
+- **Joining no longer starts at a terminal.** The room printed `alavez-agent watch <link>`
+  and that was the whole of the way in, which is homework rather than an invitation -- and
+  the Jellyfin fork this project replaced had already solved it, with a URL that carried the
+  session to the player, and the mechanism was lost on the way here. It is back: the agent
+  registers a desktop entry for `alavez://`, the room offers a button, and pressing it hands
+  the room over. Unlike the fork's, the entry needs no terminal and no helper to go looking
+  for one -- started with no tty and stdin already at end of file, the agent joins and stays,
+  because mpv is its window. The command stays visible under the button, because a scheme
+  nothing has claimed does nothing at all and says nothing about it.
 - **A room can be made without `curl`.** `POST /api/rooms` was described as the one button
   that makes a room, was rate-limited and was tested -- and had no caller anywhere: not in
   the room, not in the agent, not in the README. So a coordinator you had just installed

@@ -102,3 +102,34 @@ test('a link with no token is not a link to a room', () => {
     assert.throws(() => parseRoomLink('not a url'), /not a URL/);
     assert.throws(() => parseRoomLink('ftp://host/?room=a'), /not one of/);
 });
+
+test('the link a browser hands over is the same link, and reads as the same room', () => {
+    // A browser cannot run a command, so without this the only way into a room was to copy the
+    // invite link out of the page and write `alavez-agent watch` in front of it in a terminal.
+    // The Jellyfin fork this project replaced had already solved that with a scheme handler and
+    // the mechanism was lost on the way here. The only thing `alavez://` must do is disappear.
+    const invite = 'http://192.0.2.10:8347/n/tok-9';
+    const handed = parseRoomLink(`alavez://watch?url=${encodeURIComponent(invite)}`);
+    assert.deepEqual(handed, parseRoomLink(invite));
+
+    // Some desktops hand the link over without the slashes, which puts `watch` in the path
+    // instead of the host. Same link.
+    assert.deepEqual(parseRoomLink(`alavez:watch?url=${encodeURIComponent(invite)}`), handed);
+
+    // And an https room keeps its scheme through the wrapper, rather than coming out as ws://.
+    const secure = parseRoomLink(`alavez://watch?url=${encodeURIComponent('https://example.invalid/n/tok-9')}`);
+    assert.equal(secure.socketUrl, 'wss://example.invalid/ws?room=tok-9');
+    assert.equal(secure.baseUrl, 'https://example.invalid');
+});
+
+test('a handed-over link that carries nothing to join says so', () => {
+    // `alavez://` is a door anything on the web can knock on, so what it does not understand it
+    // refuses rather than guesses -- and a wrapper around a wrapper would otherwise recurse.
+    assert.throws(() => parseRoomLink('alavez://watch'), /wraps no link/);
+    assert.throws(() => parseRoomLink('alavez://watch?url='), /wraps no link/);
+    assert.throws(() => parseRoomLink('alavez://quit?url=http%3A%2F%2Fh%2Fn%2Ft'), /not something this does/);
+    assert.throws(
+        () => parseRoomLink(`alavez://watch?url=${encodeURIComponent('alavez://watch?url=x')}`),
+        /wraps another alavez/,
+    );
+});

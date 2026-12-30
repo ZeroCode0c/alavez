@@ -14,6 +14,7 @@
 , nodejs_24 ? pkgs.nodejs_24
 , ffmpeg-headless ? pkgs.ffmpeg-headless
 , mpv ? pkgs.mpv
+, desktop-file-utils ? pkgs.desktop-file-utils
 }:
 let
   version = "0.1.0";
@@ -100,6 +101,10 @@ rec {
      No build step and no bundler. Its only dependencies are the type checker and the types,
      both of which are for the repository rather than for running it: Node strips the types
      itself, so what ships is the source.
+
+     It also installs a desktop entry, which is the only part of this project that has to be
+     registered with the desktop rather than merely put on a path: it is what makes the button
+     in the room open the agent instead of a terminal.
   */
   alavez-agent = stdenvNoCC.mkDerivation {
     pname = "alavez-agent";
@@ -108,7 +113,7 @@ rec {
     src = sourceOf [ "agent" ];
     sourceRoot = "source/agent";
 
-    nativeBuildInputs = [ makeWrapper ];
+    nativeBuildInputs = [ makeWrapper desktop-file-utils ];
     dontBuild = true;
 
     installPhase = ''
@@ -124,6 +129,16 @@ rec {
         --set-default ALAVEZ_FFMPEG ${lib.getExe' ffmpeg-headless "ffmpeg"} \
         --set-default ALAVEZ_FFPROBE ${lib.getExe' ffmpeg-headless "ffprobe"} \
         --prefix PATH : ${lib.makeBinPath [ mpv ]}
+
+      # The desktop entry that claims `alavez://`, so the button in the room can start all of
+      # this and nobody has to open a terminal to join a room. Its Exec is rewritten to the
+      # absolute path of the wrapper installed just above, so the handover does not depend on
+      # the desktop session's PATH containing the profile -- which is exactly the kind of thing
+      # that fails silently, since a scheme nothing answers does nothing and says nothing.
+      install -Dm644 desktop/alavez.desktop $out/share/applications/alavez.desktop
+      substituteInPlace $out/share/applications/alavez.desktop \
+        --replace-fail "Exec=alavez-agent " "Exec=$out/bin/alavez-agent "
+      desktop-file-validate $out/share/applications/alavez.desktop
       runHook postInstall
     '';
 

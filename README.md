@@ -53,6 +53,11 @@ nix run github:ZeroCode0c/alavez#agent -- watch <invite link> --file <your copy>
 the invitation: give it to the people you are watching with, and point each agent at it.
 Joining is that link and nothing else; there is no second thing to set up.
 
+**Without opening a terminal.** Once the agent package is installed it registers itself for
+`alavez://` links, and the room's *Open in mpv* button hands the room over to it. The command
+is still printed underneath the button, because a scheme that nothing on the machine has
+claimed does nothing at all and says nothing about it.
+
 On NixOS, as a service:
 
 ```nix

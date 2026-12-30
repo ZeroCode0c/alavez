@@ -24,7 +24,8 @@ import { parseRoomLink } from './link.ts';
 import { makeLogger } from './log.ts';
 import { startAtFolder, pickFiles, NO_DIALOG } from './media/pick.ts';
 import { MpvPlayer } from './mpv/player.ts';
-import { spawnMpv, type MpvProcess } from './mpv/spawn.ts';
+import { socketDirFor, spawnMpv, type MpvProcess } from './mpv/spawn.ts';
+import { sweepLeftoverMpv } from './mpv/janitor.ts';
 import { VERSION } from './version.ts';
 
 export async function main(argv: string[], env: NodeJS.ProcessEnv = process.env): Promise<number> {
@@ -74,6 +75,12 @@ async function watch(args: WatchArgs, env: NodeJS.ProcessEnv, err: (text: string
     let mpv: MpvProcess | null = null;
     let player: MpvPlayer | null = null;
     if (args.withMpv) {
+        // Before starting one of our own: close any mpv whose agent is gone. An agent that was
+        // killed outright could not quit its player, and what it leaves is an idle window with
+        // nothing driving it, which looks to everybody like the program being broken.
+        const swept = await sweepLeftoverMpv({ dir: socketDirFor(env) });
+        if (swept.length > 0) logger.debug(`closed ${swept.length} mpv left behind`);
+
         mpv = await spawnMpv({
             bin: args.mpv ?? config.mpv ?? env.ALAVEZ_MPV,
             args: args.mpvArgs,

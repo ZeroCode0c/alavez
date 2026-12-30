@@ -15,9 +15,19 @@ export interface MpvProcess {
     quit(): Promise<void>;
 }
 
+/** Where the agent's mpv sockets live, which is also where a later agent looks for leftovers. */
+export function socketDirFor(env: NodeJS.ProcessEnv = process.env): string {
+    return env.XDG_RUNTIME_DIR && path.isAbsolute(env.XDG_RUNTIME_DIR) ? env.XDG_RUNTIME_DIR : os.tmpdir();
+}
+
+/**
+ * The socket for this agent's mpv.
+ *
+ * The name carries this agent's pid on purpose: it is the only thing that says, later and to
+ * somebody else, which mpv belonged to a process that is no longer there. See `janitor.ts`.
+ */
 export function socketPathFor(env: NodeJS.ProcessEnv = process.env): string {
-    const dir = env.XDG_RUNTIME_DIR && path.isAbsolute(env.XDG_RUNTIME_DIR) ? env.XDG_RUNTIME_DIR : os.tmpdir();
-    return path.join(dir, `alavez-${process.pid}-${randomBytes(4).toString('hex')}.sock`);
+    return path.join(socketDirFor(env), `alavez-${process.pid}-${randomBytes(4).toString('hex')}.sock`);
 }
 
 /**
@@ -80,6 +90,17 @@ export async function spawnMpv(options: {
         });
     });
     exited.then(() => rm(socketPath, { force: true })).catch(() => undefined);
+
+    // Whatever takes this process down, mpv goes with it. `exit` runs on a clean return, on
+    // `process.exit`, and after an uncaught error -- which is the case that used to leave an
+    // idle window with nothing driving it -- and only a synchronous call is allowed there, so
+    // this is a signal and not a polite `quit`. A `SIGKILL` runs nothing at all; the janitor
+    // is what answers for that one.
+    const takeMpvAlong = (): void => {
+        if (alive) child.kill('SIGTERM');
+    };
+    process.once('exit', takeMpvAlong);
+    exited.then(() => process.removeListener('exit', takeMpvAlong)).catch(() => undefined);
 
     let ipc: MpvIpc;
     try {

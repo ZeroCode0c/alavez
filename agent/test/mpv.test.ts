@@ -8,12 +8,14 @@
  * Skipped, loudly, where mpv or ffmpeg is not installed.
  */
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
+import { MpvIpc } from '../src/mpv/ipc.ts';
+import { sweepLeftoverMpv } from '../src/mpv/janitor.ts';
 import { MpvPlayer } from '../src/mpv/player.ts';
 import { mpvArgs, spawnMpv, socketPathFor, userIpcSocket, type MpvProcess } from '../src/mpv/spawn.ts';
 import { localFromSeconds, localToSeconds } from '../src/ticks.ts';
@@ -175,4 +177,78 @@ test('the key bindings the agent registers are accepted by mpv', { skip }, async
         }
         assert.equal(mpv.ipc.closed, false);
     });
+});
+
+/**
+ * An agent that is killed outright, or that throws, used to leave an idle mpv window parented
+ * to init, with nothing driving it and nothing saying what it had belonged to. Two of them
+ * were found sitting on a desktop. These two tests are the fix, from both ends: the process
+ * takes its own mpv with it when it goes, and a later agent closes whatever got left anyway.
+ */
+test('mpv goes with an agent that throws', { skip }, async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'alavez-crash-'));
+    const script = path.join(dir, 'crash.ts');
+    const spawnModule = path.join(import.meta.dirname, '..', 'src', 'mpv', 'spawn.ts');
+    await writeFile(
+        script,
+        [
+            `import { spawnMpv } from ${JSON.stringify(spawnModule)};`,
+            `const mpv = await spawnMpv({ args: ${JSON.stringify(QUIET)} });`,
+            'process.stdout.write(`${mpv.child.pid}\\n`);',
+            "throw new Error('the agent fell over');",
+        ].join('\n'),
+    );
+
+    const pid = await new Promise<number>((resolve, reject) => {
+        execFile(process.execPath, ['--experimental-strip-types', script], (_err, stdout) => {
+            const read = Number(stdout.trim().split('\n')[0]);
+            if (Number.isSafeInteger(read) && read > 0) resolve(read);
+            else reject(new Error(`no pid from the crashing agent: ${JSON.stringify(stdout)}`));
+        });
+    });
+
+    await new Promise(resolve => setTimeout(resolve, 1_500));
+    let gone = false;
+    try {
+        process.kill(pid, 0);
+    } catch {
+        gone = true;
+    }
+    if (!gone) process.kill(pid, 'SIGKILL');
+    await rm(dir, { recursive: true, force: true });
+    assert.ok(gone, 'mpv outlived the agent that threw');
+});
+
+test('a later agent closes an mpv whose agent is gone', { skip }, async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'alavez-sweep-'));
+    const deadAgent = 2 ** 31 - 1;
+    const socketPath = path.join(dir, `alavez-${deadAgent}-beefcafe.sock`);
+    const orphan = spawn('mpv', [...QUIET, '--idle=yes', `--input-ipc-server=${socketPath}`], {
+        stdio: 'ignore',
+        detached: true,
+    });
+    orphan.unref();
+    const pid = orphan.pid as number;
+
+    try {
+        await MpvIpc.connect(socketPath, { timeoutMs: 10_000 }).then(ipc => ipc.close());
+        const swept = await sweepLeftoverMpv({ dir });
+        assert.deepEqual(swept, [socketPath], 'the leftover should be the one swept');
+
+        await new Promise(resolve => setTimeout(resolve, 1_500));
+        let gone = false;
+        try {
+            process.kill(pid, 0);
+        } catch {
+            gone = true;
+        }
+        assert.ok(gone, 'the leftover mpv is still there');
+    } finally {
+        try {
+            process.kill(pid, 'SIGKILL');
+        } catch {
+            // already gone, which is the point
+        }
+        await rm(dir, { recursive: true, force: true });
+    }
 });

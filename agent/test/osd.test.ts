@@ -191,3 +191,72 @@ test('nothing in any of it is a colour', () => {
         assert.ok(!text.includes(colour), `${colour} is the room's business, not the agent's`);
     }
 });
+
+test('the playlist is numbered, because the way to offer a copy is by its number', () => {
+    // Found by running the real thing: `give <n> <path>` is how a member offers a copy of
+    // somebody else's film, and `status` was the only view of the room an agent has -- and it
+    // never showed the playlist, so there was no way to learn which number to give.
+    setLang('en');
+    const snapshot: RoomSnapshot = {
+        Room: 'r-1',
+        Name: null,
+        Members: [member(), member({ Id: 'm-2', Name: 'otro' })],
+        Entries: ['e1', 'e2'],
+        Details: [
+            entry(),
+            entry({
+                Id: 'e2',
+                Title: 'Nostalgia',
+                Duration: contentTicks(125 * 60 * 1000 * TICKS_PER_MS),
+                // Somebody else has it and this member does not.
+                Holders: [holder({ Member: 'm-2' })],
+            }),
+        ],
+        Leader: null,
+        Playback: { State: 'Playing', Entry: 'e2', Position: contentTicks(0), At: 1 },
+        Chat: [],
+        Now: 2,
+    };
+    const lines = statusText(snapshot, 'm-1', null).split('\n');
+
+    const akira = lines.find(l => l.includes('Akira') && /^\s*1\./.test(l));
+    assert.ok(akira, 'the first entry is listed');
+    assert.match(akira, /^\s*1\./, 'by the number `give` wants');
+    assert.match(akira, /2:04:12/, 'with its length said the way a person says one');
+    assert.match(akira, /1\/2 have it/, 'and how many of the room can watch it');
+    assert.match(akira, /same copy/, 'and where this member stands with it');
+
+    // The playback line names the entry too, so the numbered one is the one being looked for.
+    const nostalgia = lines.find(l => l.includes('Nostalgia') && /^\s*2\./.test(l));
+    assert.ok(nostalgia, 'and so is the second');
+    assert.match(nostalgia, /^\s*2\.>/, 'the one being played is marked');
+    assert.match(nostalgia, /2:05:00/);
+    assert.match(nostalgia, /you do not have this one/, 'said plainly rather than left blank');
+});
+
+test('a copy the room refused does not count among those who have it', () => {
+    setLang('en');
+    const snapshot: RoomSnapshot = {
+        Room: 'r-1',
+        Name: null,
+        Members: [member(), member({ Id: 'm-2', Name: 'otro' })],
+        Entries: ['e1'],
+        Details: [
+            entry({
+                Holders: [holder(), holder({ Member: 'm-2', Holding: 'DurationMismatch', Map: null })],
+            }),
+        ],
+        Leader: null,
+        Playback: { State: 'Idle' },
+        Chat: [],
+        Now: 2,
+    };
+    const akira = statusText(snapshot, 'm-1', null)
+        .split('\n')
+        .find(l => l.includes('Akira'));
+    assert.match(
+        akira ?? '',
+        /1\/2 have it/,
+        'the refused copy is listed on the entry but is not somebody who can watch it',
+    );
+});

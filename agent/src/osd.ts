@@ -56,6 +56,26 @@ export function memberText(member: MemberInfo, me: MemberId | null, entry: Entry
     return `${name} — ${notes.join(', ')}`;
 }
 
+/** A length, said the way a person says one: 1:47:30, or 3:02 when it is under an hour. */
+function minutesAndSeconds(ticks: number): string {
+    const total = Math.round(ticks / TICKS_PER_MS / 1000);
+    const seconds = String(total % 60).padStart(2, '0');
+    const minutes = Math.floor(total / 60) % 60;
+    const hours = Math.floor(total / 3600);
+    return hours > 0 ? `${hours}:${String(minutes).padStart(2, '0')}:${seconds}` : `${minutes}:${seconds}`;
+}
+
+/**
+ * Whether a holding means this member can watch the entry with everybody else.
+ *
+ * Two of the six mean *not holding it*: they are listed so the person can be told why their
+ * file was not taken, and counting them among the holders would paint an entry as everybody's
+ * when somebody cannot play a frame of it.
+ */
+function canPlay(holding: Holder['Holding']): boolean {
+    return holding === 'Exact' || holding === 'Aligned' || holding === 'NeedsAlignment' || holding === 'Aligning';
+}
+
 function playbackText(playback: Playback, details: readonly EntryInfo[]): string {
     if (playback.State === 'Idle') return t('status.playback', { state: 'idle' });
     const entry = details.find(e => e.Id === playback.Entry);
@@ -85,6 +105,26 @@ export function statusText(
               })
             : t('now.nobody'),
     ];
+    // The playlist, numbered, because `give <n> <path>` names an entry by its number and until
+    // now nothing showed the numbers. Found by running the real thing: a member with a copy of
+    // somebody else's film had no way to learn which number to offer it against.
+    if (snapshot.Details.length > 0) {
+        lines.push(t('status.playlist'));
+        for (const [index, item] of snapshot.Details.entries()) {
+            const mine = me ? (item.Holders.find(h => h.Member === me) ?? null) : null;
+            lines.push(
+                t('status.entry', {
+                    number: index + 1,
+                    marker: current?.Id === item.Id ? '>' : ' ',
+                    title: item.Title,
+                    length: minutesAndSeconds(item.Duration),
+                    held: mine ? holderText(mine) : t('status.notYours'),
+                    holders: item.Holders.filter(h => canPlay(h.Holding)).length,
+                    members: snapshot.Members.length,
+                }),
+            );
+        }
+    }
     for (const member of snapshot.Members) {
         lines.push(
             t('status.member', {

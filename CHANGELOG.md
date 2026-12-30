@@ -28,9 +28,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Notes
 
-- All four pieces exist and each is tested against the wire, but **they have never been run
-  together**: no coordinator, browser and `mpv` have yet been in one room at once. Until that
-  happens, treat end to end as untried. There is no release.
+- **It has been run end to end**, as four real processes rather than a test harness: one
+  coordinator, two agents, two `mpv`, and two different rips of the same three minutes — one
+  at 25 fps in Matroska, one re-encoded at 24 in MP4. The second was aligned by audio alone
+  (offset −1 ms, scale 1.0000) and the two players were measured 5–67 ms apart through play,
+  seek, pause and resume. What has *not* been driven that way is the room in the browser; the
+  commands above were sent as the browser sends them, by a small client over the same socket.
+  There is no release.
 - A room lasts while anybody is still reachable and is wiped once nobody is: closed at once
   when the last member leaves on purpose, kept twenty minutes when the last one simply goes
   dark. No owner decides it and no leader is needed for it.

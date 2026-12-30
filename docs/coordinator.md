@@ -160,6 +160,16 @@ pub enum SourceState {
 that drops it, not a flag somebody has to remember to check. The re-alignment rate limit is the
 `at: Instant` inside `Aligned`, so it cannot be consulted for a member that was never aligned.
 
+**What audio will not align.** SPFP1 is one log-energy delta per 25 ms frame, and the correlator
+accepts a peak only when it stands 15 % above the best peak outside half a second. Audio whose
+energy barely changes has nothing to find a peak in, and audio that repeats has too many: a pure
+tone, a long drone, a loop. Measured, not reasoned about — a three-minute test tone with a slow
+amplitude sweep failed every attempt, and the same length of irregular bursts aligned to within a
+millisecond. A real film is the second kind, but a copy with no audio, or with a soundtrack that
+is one sustained note, genuinely cannot be placed by this fingerprint, and three attempts later
+it is refused as `AlignmentFailed` rather than guessed at. The way through is the manual offset,
+which is always available and never measured.
+
 ### 5.3 A stale verdict cannot be applied
 
 *"A room showed another group's verdict"* and *"a pending leave kicked the member out of the group it

@@ -60,6 +60,9 @@
     "status.member": "{marker} {name} — {status}, puntuación {score}{buffering}",
     "status.none": "todavía no estás en una sala",
     "status.playback": "reproducción: {state}",
+    "status.playlist": "lista:",
+    "status.entry": "  {number}.{marker} {title} · {length} · la tienen {holders}/{members} · {held}",
+    "status.notYours": "esta no la tienes",
     "status.title": "alavez · {room}",
     "stub.listening": "Coordinador de prueba en {url}",
     "stub.room": "Sala {room}, token {token}"

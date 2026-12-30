@@ -60,6 +60,9 @@
     "status.member": "{marker} {name} — {status}, score {score}{buffering}",
     "status.none": "not in a room yet",
     "status.playback": "playback: {state}",
+    "status.playlist": "playlist:",
+    "status.entry": "  {number}.{marker} {title} · {length} · {holders}/{members} have it · {held}",
+    "status.notYours": "you do not have this one",
     "status.title": "alavez · {room}",
     "stub.listening": "Stub coordinator on {url}",
     "stub.room": "Room {room}, token {token}"

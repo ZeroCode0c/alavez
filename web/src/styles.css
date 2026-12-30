@@ -693,6 +693,28 @@ input:focus-visible {
     white-space: nowrap;
 }
 
+/* How to bring an agent to this room. Under the button it would enable, because a disabled
+   button with nothing said about it is a dead end, and this is the way out of it. */
+.add__how {
+    margin: 8px 2px 0;
+    color: var(--ink-dim);
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.add__how code {
+    display: block;
+    margin-top: 6px;
+    padding: 8px 10px;
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius-small);
+    background: var(--well);
+    color: var(--ink);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+    user-select: all;
+}
+
 /* Why a room was not made. Said under the button that tried, not in its place: all three
    reasons are worth trying again, so the button stays the thing to press. Amber rather than
    red for the same reason -- in this room red is reserved for "only you have it". */

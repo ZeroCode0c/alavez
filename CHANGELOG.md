@@ -31,6 +31,20 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **A film that ends no longer breaks the room.** Nothing noticed the last frame: the
+  position went on being extrapolated past it, and every player reported that it had stopped
+  playing -- which to the election is what a broken leader looks like, so three seconds later
+  the leader was failed over as `Stalled`, and its replacement was at the end of its own copy
+  too. A room would spend the end of every film changing leader every three seconds until it
+  ran out of members. The room now stops when what it is playing runs to its end, once. Not
+  the next entry: a playlist does not play itself here, and somebody presses the next one.
+- **The invite link works on the agent.** The room hands out `http://host:8347/n/<token>`,
+  the "copy" button copies that, and `parseRoomLink` only understood `?room=<token>` -- so
+  the one link a person is given was refused by the half that needs it most, with "it carries
+  no room token", and had to be rewritten by hand. Both are read now.
+- **The room says how to bring an agent to it.** "Add videos -- needs the agent on your
+  machine" was a disabled button with nothing beside it saying what to run. The command is
+  there now, with this room's own link already in it.
 - **A room can be made without `curl`.** `POST /api/rooms` was described as the one button
   that makes a room, was rate-limited and was tested -- and had no caller anywhere: not in
   the room, not in the agent, not in the README. So a coordinator you had just installed

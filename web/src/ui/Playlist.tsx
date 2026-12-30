@@ -22,6 +22,8 @@ export interface PlaylistProps {
     readonly current: EntryId | null;
     /** Whether this machine's agent is attached, which is what can open a file dialog. */
     readonly hasAgent: boolean;
+    /** This room's link, so the room can say the one command that brings an agent to it. */
+    readonly inviteUrl: string;
     /** What went wrong the last time the agent was asked, if anything. */
     readonly speaker: Speaker;
     readonly actions: Actions;
@@ -33,6 +35,7 @@ export const Playlist = ({
     me,
     current,
     hasAgent,
+    inviteUrl,
     speaker,
     actions,
 }: PlaylistProps) => {
@@ -64,6 +67,18 @@ export const Playlist = ({
                 <PlusIcon />
                 {hasAgent ? t('playlist.add') : t('playlist.addNeedsAgent')}
             </button>
+
+            {/* The room cannot open a file and will not pretend to: mpv is the agent's, on your
+                machine, and the browser never sees a path until the agent sends one. Which is
+                why saying so is not enough -- a disabled button with no way to enable it is the
+                same dead end the front page used to be, so here is the command, with this
+                room's own link already in it. */}
+            {hasAgent ? null : (
+                <p class="add__how">
+                    {t('playlist.agent.how')}
+                    <code>alavez-agent watch {inviteUrl}</code>
+                </p>
+            )}
         </main>
     );
 };

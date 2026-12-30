@@ -537,6 +537,13 @@ deterministic simulation over a fake clock:
 13. **A room ends exactly once, and only when nobody is reachable.** One member returning
     inside `SETTLE` saves it for everybody; an id from a wiped or foreign room is never
     honoured.
+14. **Playing stops at the end of what is playing, exactly once**, and the election is never
+    asked about it. This was a real bug and not a hypothetical: nothing noticed the last
+    frame, so the position went on past it and every player reported that it had stopped —
+    which `Stalled` cannot tell apart from a leader that broke. The end of a film failed the
+    leader over every three seconds until the room ran out of members. The room is `Idle`
+    before any liveness timer has anything to measure. What it does *not* do is start the
+    next entry: a playlist does not play itself here.
 
 ---
 

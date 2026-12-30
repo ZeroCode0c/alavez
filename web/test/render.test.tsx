@@ -82,6 +82,18 @@ afterEach(() => {
 });
 
 describe('the room on the page', () => {
+    it('tells you how to bring an agent, because the button alone is a dead end', () => {
+        // Without an agent the "add videos" button is disabled, and for a while that was all
+        // the room said -- true (mpv is on your machine, not here) and useless, because
+        // nothing on the page said what to run. The command carries this room's own link.
+        const page = draw(arrive());
+        const how = page.querySelector('.add__how');
+        expect(how).not.toBeNull();
+        const command = how?.querySelector('code')?.textContent ?? '';
+        expect(command).toContain('alavez-agent watch');
+        expect(command).toContain('http://room.invalid/n/demo');
+    });
+
     it('draws one row per playlist entry', () => {
         const page = draw(arrive());
         expect(page.querySelectorAll('.entry')).toHaveLength(5);

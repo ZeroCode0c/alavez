@@ -1270,3 +1270,122 @@ fn giving_up_on_a_copy_is_said_to_its_owner_too() {
         "the person is told the room has stopped trying, not left to notice"
     );
 }
+
+// ---- the end of a film ---------------------------------------------------------------
+
+#[test]
+fn a_film_that_runs_out_stops_the_room() {
+    // What used to happen instead: nothing. The position went on being extrapolated past the
+    // last frame, and every player in the room reported that it was no longer playing -- which
+    // to the election is exactly what a broken leader looks like.
+    let now = Instant::now();
+    let mut room = populated(2, now);
+    room.add_entries(
+        &member(1),
+        vec![(
+            entry_id(1),
+            film("Corta", "aaaa0000bbbb1111", "/f/a.mkv", 60),
+        )],
+        now,
+    );
+    room.play(&entry_id(1), ContentTicks(0), now);
+
+    // A second before the end, the room is still watching it.
+    let effects = room.tick(now + Duration::from_secs(59));
+    assert!(
+        !acts(&effects)
+            .iter()
+            .any(|c| matches!(c, proto::frames::Command::Stop)),
+        "the room stopped a film that still had a second left"
+    );
+    assert!(matches!(room.playback(), Playback::Playing { .. }));
+
+    // A second after it, the room has said so, once.
+    let effects = room.tick(now + Duration::from_secs(61));
+    assert_eq!(
+        acts(&effects)
+            .iter()
+            .filter(|c| matches!(c, proto::frames::Command::Stop))
+            .count(),
+        1,
+        "the end of a film is announced exactly once"
+    );
+    assert!(matches!(room.playback(), Playback::Idle));
+
+    // And it does not keep announcing it.
+    let effects = room.tick(now + Duration::from_secs(62));
+    assert!(
+        !acts(&effects)
+            .iter()
+            .any(|c| matches!(c, proto::frames::Command::Stop)),
+        "the room went on stopping a film that had already stopped"
+    );
+}
+
+#[test]
+fn the_leader_is_not_blamed_for_a_film_ending() {
+    // The bug this exists for: at the end, the leader reports it is not playing, the election
+    // calls that `Stalled` three seconds later, and its replacement is at the end of its own
+    // copy too -- so the room changes leader every three seconds until it runs out of members.
+    // Stopping at the end is what keeps the election from ever being asked.
+    let now = Instant::now();
+    let mut room = populated(3, now);
+    room.add_entries(
+        &member(1),
+        vec![(
+            entry_id(1),
+            film("Corta", "aaaa0000bbbb1111", "/f/a.mkv", 60),
+        )],
+        now,
+    );
+    room.play(&entry_id(1), ContentTicks(0), now);
+    room.tick(now + Duration::from_secs(61));
+
+    // Idle, so there is nothing for a liveness timer to be measured against.
+    assert!(matches!(room.playback(), Playback::Idle));
+    assert_eq!(room.playback().playing(), Playing::No);
+
+    // Well past both STALL_TIMEOUT and HEARTBEAT_TIMEOUT, with nobody reporting anything.
+    for extra in [65_u64, 70, 80, 120] {
+        let effects = room.tick(now + Duration::from_secs(extra));
+        let changes = effects
+            .iter()
+            .filter(|e| {
+                matches!(
+                    e,
+                    Effect::Broadcast(frame) if matches!(frame.as_ref(), ServerFrame::LeaderChanged { .. })
+                )
+            })
+            .count();
+        assert_eq!(
+            changes, 0,
+            "the room changed leader {extra}s in, with nothing playing"
+        );
+    }
+}
+
+#[test]
+fn an_entry_whose_length_is_not_known_is_left_alone() {
+    // A duration of zero means nobody has measured it yet. Treating that as "already over"
+    // would stop the room the instant it started, which is worse than running long.
+    let now = Instant::now();
+    let mut room = populated(2, now);
+    room.add_entries(
+        &member(1),
+        vec![(
+            entry_id(1),
+            film("Sin medir", "aaaa0000bbbb1111", "/f/a.mkv", 0),
+        )],
+        now,
+    );
+    room.play(&entry_id(1), ContentTicks(0), now);
+
+    let effects = room.tick(now + Duration::from_secs(5));
+    assert!(
+        !acts(&effects)
+            .iter()
+            .any(|c| matches!(c, proto::frames::Command::Stop)),
+        "an entry with no measured duration was treated as already finished"
+    );
+    assert!(matches!(room.playback(), Playback::Playing { .. }));
+}

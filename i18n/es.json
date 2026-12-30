@@ -72,6 +72,7 @@
   "now.waiting": "esperando a que alguien esté listo",
   "playlist.add": "Añadir vídeos — abre el diálogo de tu máquina",
   "playlist.addNeedsAgent": "Añadir vídeos — necesita el agente de tu máquina",
+  "playlist.agent.how": "mpv está en tu máquina, no aquí. Ejecuta esto y la sala tendrá tus archivos y tu reproductor:",
   "playlist.copy": "copia {hash}",
   "playlist.couldNotAlign": "la copia que elegiste no se pudo alinear por su audio",
   "playlist.empty": "Aquí no hay nada todavía. Añade los vídeos que ya tengas.",

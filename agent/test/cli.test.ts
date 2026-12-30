@@ -62,15 +62,38 @@ test('a link carries the coordinator and the token and nothing else', () => {
     assert.equal(link.baseUrl, 'http://192.0.2.10:8787');
 });
 
+test('the link the room hands out is a link to the room', () => {
+    // This is the one a person is actually given: the room's own address, with the token in
+    // the path, as the "copy" button beside it writes it. It used to be refused outright --
+    // "it carries no room token" -- so the invitation did not work on the half that needs it
+    // most, and you had to rewrite it by hand into ?room=. There is one invite link now.
+    const invite = parseRoomLink('http://192.0.2.10:8787/n/tok-9');
+    assert.equal(invite.token, 'tok-9');
+    assert.equal(invite.socketUrl, 'ws://192.0.2.10:8787/ws?room=tok-9');
+    assert.equal(invite.baseUrl, 'http://192.0.2.10:8787');
+
+    // A trailing slash is the same link; browsers add one.
+    assert.equal(parseRoomLink('http://192.0.2.10:8787/n/tok-9/').socketUrl, invite.socketUrl);
+});
+
 test('a link copied out of a browser works, scheme and all', () => {
     // What somebody copies is an address, not a scheme they chose.
     const plain = parseRoomLink('http://192.0.2.10:8787/n/tok-9?room=tok-9');
-    assert.equal(plain.socketUrl, 'ws://192.0.2.10:8787/n/tok-9?room=tok-9');
+    // The socket is at /ws and nowhere else: /n/<token> is where the *room* lives, and a
+    // coordinator answers an upgrade there with the page, not with a socket. Asserting the
+    // path through to the socket, as this once did, pinned a URL that could not connect.
+    assert.equal(plain.socketUrl, 'ws://192.0.2.10:8787/ws?room=tok-9');
     assert.equal(plain.baseUrl, 'http://192.0.2.10:8787');
 
     const secure = parseRoomLink('https://example.invalid/?room=tok-9');
     assert.equal(secure.socketUrl, 'wss://example.invalid/ws?room=tok-9');
     assert.equal(secure.baseUrl, 'https://example.invalid');
+
+    // A path that is neither the room's nor the root is somebody's reverse proxy: kept.
+    assert.equal(
+        parseRoomLink('https://example.invalid/alavez/ws?room=tok-9').socketUrl,
+        'wss://example.invalid/alavez/ws?room=tok-9',
+    );
 });
 
 test('a link with no token is not a link to a room', () => {

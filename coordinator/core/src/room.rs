@@ -760,6 +760,47 @@ impl Room {
         effects
     }
 
+    /// Stops when what is playing has run to its end.
+    ///
+    /// Nothing else notices. A player that reaches the last frame says it is no longer
+    /// playing, and to the election that is indistinguishable from a player that broke: three
+    /// seconds later the leader is failed over as `Stalled`, and the member who replaces it is
+    /// at the end of *its* copy too, so the room spends the credits changing leader every
+    /// three seconds until nobody is left to try. The position, meanwhile, goes on being
+    /// extrapolated past the end of the film, because it is derived from a start point and
+    /// nothing was ever going to stop it.
+    ///
+    /// So the room stops itself. Not the next entry -- a playlist does not play itself here,
+    /// and somebody presses the next one when they are ready -- just the end of this one,
+    /// said out loud, once.
+    ///
+    /// The duration is the content reference's, which is the timeline the position is already
+    /// on, so this is one comparison and no new state. An entry whose duration is not known
+    /// yet (zero) is left alone: a room that stopped the instant it started would be worse
+    /// than one that runs long.
+    fn finish_if_over(&mut self, now: Instant) -> Vec<Effect> {
+        let Playback::Playing { entry, .. } = &self.playback else {
+            return Vec::new();
+        };
+        let entry = entry.clone();
+        let Some(duration) = self
+            .playlist
+            .iter()
+            .find(|e| e.id == entry)
+            .map(|e| e.duration)
+            .filter(|d| d.0 > 0)
+        else {
+            return Vec::new();
+        };
+        let Some(position) = self.playback.position(now) else {
+            return Vec::new();
+        };
+        if position < duration {
+            return Vec::new();
+        }
+        self.stop(now)
+    }
+
     /// Records that a member is or is not filling its buffer.
     ///
     /// A buffering member makes the room wait, but only up to [`MAX_WAIT`].
@@ -1031,6 +1072,9 @@ impl Room {
                 },
             ))));
         }
+
+        // What ran to its end is over, and a room that does not notice is a room that breaks.
+        effects.extend(self.finish_if_over(now));
 
         effects.extend(self.expire_alignments(now));
         effects.extend(self.start_pending_alignments(now));

@@ -113,6 +113,7 @@ export const Room = ({ link, inviteUrl, clock, speaker, actions }: RoomProps) =>
                     me={link.room.me}
                     current={current?.entry.Id ?? null}
                     hasAgent={me?.HasAgent ?? false}
+                    inviteUrl={inviteUrl}
                     speaker={speaker}
                     actions={actions}
                 />

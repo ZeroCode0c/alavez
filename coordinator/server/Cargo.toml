@@ -47,5 +47,5 @@ tokio = { version = "1", features = [
 tower-http = { version = "0.7", default-features = false, features = ["fs"] }
 
 [dev-dependencies]
-tokio-tungstenite = "0.29"   # the same copy axum itself uses, so the tests add no new tree
+tokio-tungstenite = "0.30"   # the same copy axum itself uses, so the tests add no new tree
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }

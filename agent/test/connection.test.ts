@@ -248,3 +248,61 @@ test('a socket that drops while still opening gives way to the next attempt', ()
     assert.equal(sockets.length, 2, 'a dropped pending socket must not block the next one');
     connection.stop();
 });
+
+test('an attempt that never opens does not block every attempt after it', async () => {
+    // What this pins, found on a real machine: a laptop resumed, its socket was gone, and the
+    // attempt that followed never opened and never failed. `pending` stayed set, `open()`
+    // returns early while anything is pending, and the agent sat there for eight hours with an
+    // mpv window and no connection at all -- never trying again.
+    const sockets: FakeSocket[] = [];
+    const connection = new Connection({
+        url: 'ws://host/ws',
+        logger: silentLogger,
+        retryBaseMs: 5,
+        connectMs: 20,
+        create: () => {
+            const socket = fakeSocket();
+            sockets.push(socket);
+            return socket;
+        },
+    });
+
+    connection.open(); // this one hangs in its handshake: no open, no error, no close
+    assert.equal(sockets.length, 1);
+
+    await new Promise(resolve => setTimeout(resolve, 120));
+
+    assert.ok(sockets.length > 1, 'it gave up on the stuck attempt and tried again');
+    assert.equal(sockets[0]?.closes, 1, 'and let go of the one it gave up on');
+    connection.stop();
+});
+
+test('a late event from an abandoned attempt does not take the live socket with it', async () => {
+    const sockets: FakeSocket[] = [];
+    const connection = new Connection({
+        url: 'ws://host/ws',
+        logger: silentLogger,
+        retryBaseMs: 5,
+        connectMs: 20,
+        create: () => {
+            const socket = fakeSocket();
+            sockets.push(socket);
+            return socket;
+        },
+    });
+    connection.open();
+    await new Promise(resolve => setTimeout(resolve, 60));
+
+    const live = sockets.at(-1);
+    assert.ok(live && live !== sockets[0]);
+    live.open();
+    assert.ok(connection.isOpen);
+    const madeSoFar = sockets.length;
+
+    // The one that was given up on finally answers. It is nobody's socket now.
+    sockets[0]?.drop();
+
+    assert.ok(connection.isOpen, 'the connection that works is still the connection');
+    assert.equal(sockets.length, madeSoFar, 'and nothing was opened over the top of it');
+    connection.stop();
+});

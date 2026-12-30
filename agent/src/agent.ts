@@ -114,6 +114,14 @@ export interface AgentDeps {
     onPickFor?(entry: EntryId): void | Promise<void>;
     /** Called with the id the room minted, so it can be filed under this room. */
     onIdentified?(room: string, member: MemberId): void | Promise<void>;
+    /**
+     * The room this agent was handed is gone: everybody left, or everybody's rest ran out.
+     *
+     * There is nothing to come back to and nothing to obey, so the agent stops rather than
+     * retrying a token that opens nothing. What that costs -- the mpv window closing with it --
+     * is the point: a player with no room is not part of a party.
+     */
+    onRoomGone?(): void;
     tools?: FfmpegTools;
     onBattery?(): boolean | null;
     now?(): number;
@@ -370,6 +378,16 @@ export class Agent {
                 return;
             case 'Rejected':
                 this.deps.logger.warn('rejected', frame.Data.Reason);
+                if (frame.Data.Reason === 'UnknownRoom') {
+                    // Not a room being difficult: a room that has ceased to exist. Its token
+                    // opens nothing and no amount of retrying can make it exist again, so an
+                    // agent that stays is a player nobody is watching with and a process nobody
+                    // started on purpose -- which is exactly what was found running for eight
+                    // hours beside an mpv window after a room had been wiped.
+                    this.deps.connection.stop();
+                    this.deps.onRoomGone?.();
+                    return;
+                }
                 this.deps.notify(t('agent.rejected', { reason: frame.Data.Reason }), 4000);
                 return;
         }

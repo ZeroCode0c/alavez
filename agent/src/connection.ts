@@ -25,6 +25,8 @@ export interface ConnectionOptions {
     create?(url: string): WebSocketLike;
     retryBaseMs?: number;
     retryMaxMs?: number;
+    /** How long one attempt may spend opening before it is given up on. */
+    connectMs?: number;
 }
 
 /** The part of a WebSocket this uses, so a fake is one object and not a library. */
@@ -50,11 +52,11 @@ export class Connection {
     private retryTimer: NodeJS.Timeout | null = null;
     private stopped = false;
     private readonly handlers: Partial<ConnectionEvents> = {};
-    private readonly options: Required<Pick<ConnectionOptions, 'retryBaseMs' | 'retryMaxMs'>> &
+    private readonly options: Required<Pick<ConnectionOptions, 'retryBaseMs' | 'retryMaxMs' | 'connectMs'>> &
         ConnectionOptions;
 
     constructor(options: ConnectionOptions) {
-        this.options = { retryBaseMs: 500, retryMaxMs: 15_000, ...options };
+        this.options = { retryBaseMs: 500, retryMaxMs: 15_000, connectMs: 20_000, ...options };
     }
 
     on<K extends keyof ConnectionEvents>(event: K, handler: ConnectionEvents[K]): void {
@@ -78,7 +80,32 @@ export class Connection {
         }
         this.pending = socket;
         let opened = false;
+        let settled = false;
+        // An attempt that neither opens nor fails holds `pending` for ever, and `open()` above
+        // returns early while anything is pending -- so one socket stuck in its handshake used
+        // to stop this object retrying at all, for the life of the process. A name that stops
+        // resolving or a route that has gone away while the machine slept does exactly that.
+        const giveUp = setTimeout(() => {
+            if (settled || opened) return;
+            settled = true;
+            this.options.logger.warn('the connection did not open in time');
+            if (this.pending === socket) this.pending = null;
+            try {
+                socket.close(1000, 'too slow');
+            } catch {
+                // Closing one that never opened is allowed to fail; it is being abandoned either
+                // way, and its late events are ignored because this attempt is settled.
+            }
+            if (!this.stopped) this.scheduleRetry();
+        }, this.options.connectMs);
+        giveUp.unref?.();
         socket.addEventListener('open', () => {
+            if (settled) {
+                // Opened after it was given up on: it is nobody's socket now.
+                socket.close(1000, 'too slow');
+                return;
+            }
+            clearTimeout(giveUp);
             opened = true;
             if (this.pending === socket) this.pending = null;
             // Left while this was still opening: the room is not to be rejoined, and nothing
@@ -103,9 +130,15 @@ export class Connection {
             }
         });
         const onGone = (): void => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(giveUp);
             if (this.pending === socket) this.pending = null;
             if (this.socket !== socket && opened) return;
-            this.socket = null;
+            // Only ever let go of this attempt's own socket: a late event from one that was
+            // displaced must not null the live one and send this object retrying over the top
+            // of a connection that is working.
+            if (this.socket === socket) this.socket = null;
             if (this.stopped) return;
             this.scheduleRetry();
         };

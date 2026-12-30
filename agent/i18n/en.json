@@ -15,6 +15,8 @@
   "agent.playing": "Playing {title}.",
   "agent.reconnecting": "Connection lost; trying again in {seconds} s.",
   "agent.rejected": "The room would not do that: {reason}.",
+  "agent.roomGone": "The room is gone: its link opens nothing now.",
+  "agent.roomOver": "The room is over.",
   "agent.sampleFailed": "Could not sample {title}: {message}",
   "agent.sampling": "Measuring where your copy of {title} sits…",
   "agent.sittingOut": "You do not have this one; sitting it out.",

@@ -93,6 +93,17 @@ async function watch(args: WatchArgs, env: NodeJS.ProcessEnv, err: (text: string
         void player?.showText(text, durationMs);
     };
 
+    // There is nothing left to stay for when a signal arrives, mpv closes, somebody types
+    // `leave`, or the room itself stops existing. Made here, above the agent, because the agent
+    // is given a way to end it; the things that end it are registered further down.
+    let finish: () => void = () => undefined;
+    const done = new Promise<void>(resolve => {
+        finish = resolve;
+    });
+    const quit = (): void => finish();
+    /** Whether the room was gone rather than left, which is not a clean night out. */
+    let vanished = false;
+
     const connection = new Connection({ url: link.socketUrl, logger });
 
     // The player needs to ask the agent what the room is doing, and the agent needs the player
@@ -123,6 +134,11 @@ async function watch(args: WatchArgs, env: NodeJS.ProcessEnv, err: (text: string
         logger,
         notify,
         onIdentified: (room, member) => rememberMember(room, member, env),
+        onRoomGone: () => {
+            vanished = true;
+            notify(t('agent.roomGone'), 6000);
+            quit();
+        },
         // The room asked this member's own agent for a dialog; `addFiles` is declared below
         // and closed over, so the two halves of Add videos are the same code path.
         onPick: () => void addFiles(),
@@ -224,8 +240,7 @@ async function watch(args: WatchArgs, env: NodeJS.ProcessEnv, err: (text: string
     // else drives this — a test, a script, the room's own wrapper — and refusing to read one
     // would mean the only way in is a keyboard. Its end is not a reason to leave the room.
     const stdin = readline.createInterface({ input: process.stdin });
-    const done = new Promise<void>(resolve => {
-        const quit = (): void => resolve();
+    {
         process.once('SIGINT', quit);
         process.once('SIGTERM', quit);
         mpv?.exited.then(quit).catch(quit);
@@ -265,7 +280,7 @@ async function watch(args: WatchArgs, env: NodeJS.ProcessEnv, err: (text: string
         stdin?.on('close', () => {
             // Closing stdin is not leaving: the room is still there and so is mpv.
         });
-    });
+    }
 
     await done;
     // Pressing leave is deliberate and immediate: off the list at once, with no grace window.
@@ -274,8 +289,10 @@ async function watch(args: WatchArgs, env: NodeJS.ProcessEnv, err: (text: string
     player?.dispose();
     stdin?.close();
     await mpv?.quit();
-    err(`${t('agent.left')}\n`);
-    return 0;
+    err(`${t(vanished ? 'agent.roomOver' : 'agent.left')}\n`);
+    // A room that vanished under the agent is not a clean exit: whatever started this -- a
+    // script, a desktop handover, a person -- is entitled to know the difference.
+    return vanished ? 1 : 0;
 }
 
 if (import.meta.filename === process.argv[1]) {

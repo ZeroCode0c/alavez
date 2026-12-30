@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { Agent } from '../src/agent.ts';
-import { Connection } from '../src/connection.ts';
+import { Connection, type WebSocketLike } from '../src/connection.ts';
 import { silentLogger } from '../src/log.ts';
 import { MpvIpc } from '../src/mpv/ipc.ts';
 import { MpvPlayer } from '../src/mpv/player.ts';
@@ -701,4 +701,50 @@ test('a copy that is the wrong film is told so, by name, and does not count', as
     } finally {
         await room.close();
     }
+});
+
+test('an agent whose room no longer exists leaves instead of knocking for ever', async () => {
+    // Measured before this existed: an agent found alive after seven hours and fifty-three
+    // minutes beside an mpv window, its room long wiped. `UnknownRoom` was a warning and
+    // nothing else, so the agent kept the player, kept the process, and answered to nobody.
+    const stub = await startStub();
+    let made = 0;
+    const connection = new Connection({
+        url: stub.socketUrl,
+        logger: silentLogger,
+        retryBaseMs: 10,
+        create: url => {
+            made++;
+            return new WebSocket(url) as unknown as WebSocketLike;
+        },
+    });
+    let goneTimes = 0;
+    const said: string[] = [];
+    const live = new Agent({
+        connection,
+        player: null,
+        // A token this room has never held: last night's link, or a room that has been wiped.
+        token: 'a-room-that-is-not-there',
+        name: 'someone',
+        knownMember: null,
+        baseUrl: stub.baseUrl,
+        logger: silentLogger,
+        notify: text => said.push(text),
+        onRoomGone: () => void goneTimes++,
+    });
+    connection.on('open', () => live.hello());
+    connection.on('frame', frame => live.handle(frame));
+    connection.open();
+
+    await waitFor(() => goneTimes > 0, 'the agent to be told its room is gone');
+    const madeByThen = made;
+    await new Promise(resolve => setTimeout(resolve, 300));
+
+    assert.equal(goneTimes, 1, 'said once');
+    assert.equal(made, madeByThen, 'and never knocked again: a wiped room cannot be reopened');
+    assert.equal(connection.isOpen, false);
+
+    live.stop();
+    connection.stop();
+    await stub.close();
 });

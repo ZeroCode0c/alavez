@@ -63,6 +63,18 @@ All notable changes to this project are documented here. The format follows
   started and survived the whole night. The server now compares the two clocks every tick and
   tells the room how long it slept. It is the only deadline in the room that counts sleep;
   everything else a room measures is seconds long and is better off ignoring it.
+- **An agent whose room no longer exists leaves, instead of knocking for ever.** `UnknownRoom`
+  was a warning and nothing more, so an agent outlived its room holding an `mpv` window and
+  answering to nobody -- one was found eight hours later doing exactly that. A token that opens
+  nothing cannot be made to open something: the agent now says so, closes its player and exits
+  non-zero. This also ends `alavez-agent watch <last night's link>` retrying until it is killed.
+- **One stuck connection attempt no longer stops the agent reconnecting at all, for ever.** A
+  socket that neither opens nor fails -- a name that stopped resolving, a route that went away
+  while the machine slept -- was held as *pending*, and `open()` refuses to start a second
+  attempt while anything is pending. The result was an agent sitting in `epoll` with no
+  connection and no timer, for the life of the process. An attempt is now given a plain time
+  limit, and a late event from one that was abandoned can no longer close the connection that
+  replaced it.
 - **The agent is now the other half of *you*, instead of a second person in the room.** This is
   the one that made the whole program look broken, and it was never where anybody looked. A
   member of a room is a browser **and** an agent: the coordinator fills the agent slot on a

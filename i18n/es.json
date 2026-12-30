@@ -84,6 +84,8 @@
   "playlist.remove": "Quitar {title}",
   "playlist.reorder.hint": "arrastra para reordenar",
   "playlist.sittingOut": "no la tienes — te saltas ésta",
+  "playlist.claim": "Yo tengo esta",
+  "playlist.claimAgain": "Elegir otro archivo",
   "playlist.thumbnail": "fotograma de {title}",
   "playlist.title": "Playlist",
   "playlist.watch": "Ver",

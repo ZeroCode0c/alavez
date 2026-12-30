@@ -43,6 +43,7 @@
   "now.reference": "{name} lleva el tiempo",
   "pick.cancelled": "No elegiste nada.",
   "pick.dialogTitle": "Elige tu copia",
+  "pick.dialogTitleFor": "¿Cuál de tus archivos es «{title}»?",
   "pick.noDialog": "Aquí no hay diálogo de archivos; escribe una ruta.",
   "pick.notFound": "No hay ningún archivo en {path}.",
   "pick.prompt": "Ruta de tu copia: ",
@@ -65,5 +66,6 @@
   "status.notYours": "esta no la tienes",
   "status.title": "alavez · {room}",
   "stub.listening": "Coordinador de prueba en {url}",
-  "stub.room": "Sala {room}, token {token}"
+  "stub.room": "Sala {room}, token {token}",
+  "agent.maybeACopy": "Esto parece otra copia de «{title}», que ya está en la playlist. Si lo es, quita la entrada que acaba de salir y pulsa «Yo tengo esta» en {title}."
 }

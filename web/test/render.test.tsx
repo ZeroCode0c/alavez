@@ -31,6 +31,7 @@ const nothing: Actions = {
     rename: () => {},
     renameRoom: () => {},
     addVideos: () => {},
+    claimCopy: () => {},
     leave: () => {},
 };
 

@@ -243,6 +243,38 @@ pub enum ClientFrame {
     /// with [`ClientFrame::AddEntries`]. The web never learns a path it was not shown in a
     /// snapshot, and never gains a way to read somebody else's filesystem.
     PickFiles,
+    /// Ask my own agent for the file dialog, to say which of my files *this entry* is.
+    ///
+    /// The same relay as [`ClientFrame::PickFiles`], and a different question. `PickFiles`
+    /// asks what to add to the playlist; this says "I have that one too, let me point at it",
+    /// and the agent answers with a [`ClientFrame::Declare`] against this entry rather than
+    /// with [`ClientFrame::AddEntries`].
+    ///
+    /// Two frames rather than an optional field on one, because they are two intentions and a
+    /// room that confuses them makes a duplicate entry out of somebody's second rip -- which
+    /// is exactly what it used to do. The whole point of this program is that two members hold
+    /// *different* copies of one film, and `AddEntries` only ever folds a copy into an entry
+    /// that exists when the quick hash matches, which for a different rip it never does. So
+    /// until this existed the one action the program is for could only be reached by typing
+    /// `give <n> <path>` at the agent's terminal.
+    PickFor {
+        /// Which entry the chosen file is a copy of.
+        entry: EntryId,
+    },
+    /// Something this member's agent needs to tell this member, and nobody else.
+    ///
+    /// The agent sees things the room cannot: a file that will not open, a desktop with no
+    /// file dialog on it, a pick that is probably a copy of something already in the playlist.
+    /// It used to say all of that on mpv's OSD and on its own terminal -- which is to say, in
+    /// the two places the person is not looking, because they are looking at the room they
+    /// just pressed a button in. This carries it there.
+    ///
+    /// Relayed only to the room half of the member who sent it. It is not chat: nobody else
+    /// hears it, it is not kept, and the room does not narrate it.
+    Notice {
+        /// What to show, already in the agent's language.
+        text: String,
+    },
     /// What this member has for an entry.
     Declare(SourceDeclaration),
     /// Thirty seconds of SPFP1 features from the member's own copy, to be correlated against
@@ -373,6 +405,21 @@ pub enum ServerFrame {
     /// Only ever sent to an [`AttachmentKind::Agent`], and only to the member who asked. It is
     /// not a command about playback and carries no epoch.
     Pick,
+    /// Open the file dialog to say which of this member's files is `entry`.
+    ///
+    /// Only ever sent to an [`AttachmentKind::Agent`], and only to the member who asked. What
+    /// comes back is a [`ClientFrame::Declare`] for that entry, not a new one.
+    PickFor {
+        /// Which entry the answer is about.
+        entry: EntryId,
+    },
+    /// What this member's own agent had to say, for this member only.
+    ///
+    /// See [`ClientFrame::Notice`]. Never broadcast, never kept, never narrated.
+    Noticed {
+        /// What to show.
+        text: String,
+    },
     /// Do this.
     Act(Command),
     /// Somebody said something, or the room did.

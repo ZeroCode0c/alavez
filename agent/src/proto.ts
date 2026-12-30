@@ -186,6 +186,10 @@ export type ClientFrame =
      * answers with `AddEntries`.
      */
     | { Type: 'PickFiles' }
+    /** Ask my own agent which of my files *this entry* is. Answered with `Declare`. */
+    | { Type: 'PickFor'; Data: { Entry: EntryId } }
+    /** Something to show this person on their own room page, and nobody else's. */
+    | { Type: 'Notice'; Data: { Text: string } }
     /** Names the room. Anybody may; there is nobody to ask. */
     | { Type: 'SetRoomName'; Data: { Name: string } }
     | { Type: 'TimeRequest'; Data: { Sent: WireTime } }
@@ -227,6 +231,10 @@ export type ServerFrame =
     | { Type: 'Ping' }
     /** Open the file dialog: the other half of this member asked for it. Carries no epoch. */
     | { Type: 'Pick' }
+    /** Open the file dialog to say which of this member's files is `Entry`. */
+    | { Type: 'PickFor'; Data: { Entry: EntryId } }
+    /** What this member's own agent had to say. Shown to them and to nobody else. */
+    | { Type: 'Noticed'; Data: { Text: string } }
     | { Type: 'TimeReply'; Data: { Sent: WireTime; Received: WireTime; Replied: WireTime } }
     | { Type: 'MemberChanged'; Data: { Member: MemberInfo } }
     | { Type: 'MemberGone'; Data: { Member: MemberId } }
@@ -490,6 +498,10 @@ export function decodeServerFrame(text: string): ServerFrame {
             return { Type: 'Ping' };
         case 'Pick':
             return { Type: 'Pick' };
+        case 'PickFor':
+            return { Type: 'PickFor', Data: { Entry: str(d().Entry, '.Data.Entry') as EntryId } };
+        case 'Noticed':
+            return { Type: 'Noticed', Data: { Text: str(d().Text, '.Data.Text') } };
         case 'TimeReply': {
             const data = d();
             return {
@@ -575,6 +587,8 @@ export function decodeClientFrame(text: string): ClientFrame {
             return { Type: 'Resync' };
         case 'PickFiles':
             return { Type: 'PickFiles' };
+        case 'PickFor':
+            return { Type: 'PickFor', Data: { Entry: str(d().Entry, '.Data.Entry') as EntryId } };
         case 'SetRoomName':
             return { Type: 'SetRoomName', Data: { Name: str(d().Name, '.Data.Name') } };
         case 'TimeRequest':
@@ -706,6 +720,8 @@ export function decodeClientFrame(text: string): ClientFrame {
         }
         case 'Say':
             return { Type: 'Say', Data: { Text: str(d().Text, '.Data.Text') } };
+        case 'Notice':
+            return { Type: 'Notice', Data: { Text: str(d().Text, '.Data.Text') } };
         default:
             return fail('.Type', `unknown client frame ${JSON.stringify(type)}`);
     }

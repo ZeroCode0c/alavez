@@ -93,6 +93,17 @@ export const Room = ({ link, inviteUrl, clock, speaker, actions }: RoomProps) =>
                 </p>
             )}
 
+            {/*
+             * What this member's own agent had to say. It used to say it on mpv's OSD and on
+             * its own terminal -- the two places somebody who just pressed a button in the
+             * room is not looking. Nobody else sees this, and it is not chat.
+             */}
+            {link.room.notice === null ? null : (
+                <p class="banner banner--mine" role="status">
+                    {link.room.notice}
+                </p>
+            )}
+
             {current === null ? (
                 <p class="banner">{t('now.idle')}</p>
             ) : (

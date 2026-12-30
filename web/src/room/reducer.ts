@@ -35,6 +35,14 @@ export interface RoomState {
     readonly snapshot: RoomSnapshot | null;
     /** The last thing the coordinator would not do. */
     readonly rejection: Rejection | null;
+    /**
+     * The last thing this member's own agent had to say, and nobody else's.
+     *
+     * One at a time, and the newest wins: these are answers to something the person just did
+     * -- a file that would not open, a desktop with no dialog on it -- and an answer to the
+     * last press is the one worth reading. Not chat: nobody else sees it and it is not kept.
+     */
+    readonly notice: string | null;
 }
 
 /** Before anything has arrived. */
@@ -43,6 +51,7 @@ export const EMPTY_ROOM: RoomState = {
     attachment: null,
     snapshot: null,
     rejection: null,
+    notice: null,
 };
 
 const upsertMember = (
@@ -123,15 +132,19 @@ export const reduce = (state: RoomState, frame: ServerFrame): RoomState => {
                 attachment: frame.Data.Attachment,
                 snapshot: frame.Data.Snapshot,
                 rejection: null,
+                notice: null,
             };
         case 'Snapshot':
             return { ...state, snapshot: frame.Data.Snapshot, rejection: null };
         case 'Rejected':
             return { ...state, rejection: frame.Data.Reason };
-        // Pick is addressed to this member's *agent*, never to the room. The coordinator
-        // only ever relays it to an Agent attachment, so seeing one here would be a
-        // coordinator bug; ignoring it is still the right answer.
+        case 'Noticed':
+            return { ...state, notice: frame.Data.Text };
+        // Pick and PickFor are addressed to this member's *agent*, never to the room. The
+        // coordinator only ever relays them to an Agent attachment, so seeing one here would
+        // be a coordinator bug; ignoring it is still the right answer.
         case 'Pick':
+        case 'PickFor':
         case 'Ping':
         case 'TimeReply':
             // Liveness and the clock are the connection's business, not the room's.

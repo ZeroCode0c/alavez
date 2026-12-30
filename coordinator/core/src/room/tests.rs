@@ -1389,3 +1389,79 @@ fn an_entry_whose_length_is_not_known_is_left_alone() {
     );
     assert!(matches!(room.playback(), Playback::Playing { .. }));
 }
+
+// ---- pointing at your own copy of an entry ------------------------------------------
+
+#[test]
+fn pointing_at_an_entry_asks_your_own_agent_and_nobody_elses() {
+    // The gap this closes: "Add videos" folds a file into an existing entry only when the
+    // quick hash matches, and a *different rip* never matches -- so the one thing this whole
+    // program is for could not be said from the room at all. It was `give <n> <path>` at the
+    // agent's terminal or nothing.
+    let now = Instant::now();
+    let mut room = populated(2, now);
+    room.add_entries(
+        &member(1),
+        vec![(
+            entry_id(1),
+            film("La ciudad", "aaaa0000bbbb1111", "/f/a.mkv", 7_200),
+        )],
+        now,
+    );
+
+    let effects = room.pick_for(&member(2), &entry_id(1));
+    assert_eq!(effects.len(), 1, "exactly one agent is asked");
+    match &effects[0] {
+        Effect::ToAgent(who, frame) => {
+            assert_eq!(who, &member(2), "asked somebody else's agent");
+            assert!(matches!(
+                frame.as_ref(),
+                ServerFrame::PickFor { entry } if entry == &entry_id(1)
+            ));
+        }
+        other => panic!("a file dialog is for one agent, not {other:?}"),
+    }
+}
+
+#[test]
+fn pointing_at_an_entry_that_is_gone_asks_nobody() {
+    // A page that has not caught up must not send an agent hunting for a film somebody
+    // removed while they were reading.
+    let now = Instant::now();
+    let mut room = populated(2, now);
+    assert!(
+        room.pick_for(&member(2), &entry_id(1)).is_empty(),
+        "an entry that is not in the playlist sent somebody's agent hunting"
+    );
+}
+
+#[test]
+fn an_agent_speaks_only_to_its_own_member() {
+    // The one frame in the protocol that travels agent -> room. It exists because everything
+    // the agent knew was said on mpv's OSD and on its own terminal, which are the two places
+    // somebody who just pressed a button in the room is not looking.
+    let now = Instant::now();
+    let mut room = populated(2, now);
+
+    let effects = room.notice(&member(1), "no file dialog on this desktop".to_string());
+    assert_eq!(effects.len(), 1);
+    match &effects[0] {
+        Effect::ToMember(who, frame) => {
+            assert_eq!(who, &member(1));
+            assert!(
+                matches!(frame.as_ref(), ServerFrame::Noticed { text } if text.contains("dialog"))
+            );
+        }
+        other => panic!("a notice is for one member, not {other:?}"),
+    }
+
+    // Nothing to say is not something to say, and a stranger has nobody to say it to.
+    assert!(
+        room.notice(&member(1), String::new()).is_empty(),
+        "an empty notice was relayed as if it said something"
+    );
+    assert!(
+        room.notice(&member(9), "hello".to_string()).is_empty(),
+        "a notice from somebody who is not in the room was relayed"
+    );
+}

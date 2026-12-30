@@ -84,6 +84,8 @@
   "playlist.remove": "Remove {title}",
   "playlist.reorder.hint": "drag to reorder",
   "playlist.sittingOut": "you do not have it — you sit this one out",
+  "playlist.claim": "I have this one",
+  "playlist.claimAgain": "Pick another file",
   "playlist.thumbnail": "frame from {title}",
   "playlist.title": "Playlist",
   "playlist.watch": "Watch",

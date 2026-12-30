@@ -59,6 +59,15 @@ export type ClientFrame =
     | { readonly Type: 'TimeRequest'; readonly Data: { readonly Sent: WireTime } }
     | { readonly Type: 'Resync' }
     | { readonly Type: 'PickFiles' }
+    /** Ask my own agent which of my files this entry is. Answered with a `Declare`. */
+    | { readonly Type: 'PickFor'; readonly Data: { readonly Entry: EntryId } }
+    /**
+     * Something an agent needs to show the person whose agent it is.
+     *
+     * Only an agent sends it; the room is where it arrives, as `Noticed`. It is in this union
+     * because both halves of this program read one corpus, so a frame has one spelling.
+     */
+    | { readonly Type: 'Notice'; readonly Data: { readonly Text: string } }
     | { readonly Type: 'SetName'; readonly Data: { readonly Name: string } }
     | { readonly Type: 'SetRoomName'; readonly Data: { readonly Name: string } }
     | { readonly Type: 'AddEntries'; readonly Data: { readonly Entries: readonly NewEntry[] } }
@@ -123,6 +132,15 @@ export type ServerFrame =
     | { readonly Type: 'Snapshot'; readonly Data: { readonly Snapshot: RoomSnapshot } }
     | { readonly Type: 'Ping' }
     | { readonly Type: 'Pick' }
+    /** What this member's own agent had to say. Shown to them and to nobody else. */
+    | { readonly Type: 'Noticed'; readonly Data: { readonly Text: string } }
+    /**
+     * Open the file dialog about one entry. Addressed to this member's *agent*, like `Pick`.
+     *
+     * Listed here because the room reads every frame the coordinator can emit, not because it
+     * acts on this one: a tag it ignores is still a tag it must not be confused by.
+     */
+    | { readonly Type: 'PickFor'; readonly Data: { readonly Entry: EntryId } }
     | {
           readonly Type: 'TimeReply';
           readonly Data: {
@@ -162,6 +180,8 @@ export const SERVER_FRAME_TYPES = [
     'Snapshot',
     'Ping',
     'Pick',
+    'PickFor',
+    'Noticed',
     'TimeReply',
     'MemberChanged',
     'MemberGone',

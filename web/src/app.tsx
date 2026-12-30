@@ -78,6 +78,11 @@ export const App = ({ token }: AppProps) => {
             // the agent owns the dialog and answers with AddEntries. The button is disabled
             // when there is no agent to ask, so there is no failure to report here.
             addVideos: () => link.send({ Type: 'PickFiles' }),
+            // The same relay, about one entry. The coordinator refuses it for an entry the
+            // room does not have, so a stale page cannot send an agent looking for a film
+            // somebody removed.
+            claimCopy: (entry: EntryId) =>
+                link.send({ Type: 'PickFor', Data: { Entry: entry } }),
             leave: () => link.leave(),
         }),
         [link, speaker],

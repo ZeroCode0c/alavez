@@ -8,6 +8,7 @@
 import { existsSync } from 'node:fs';
 import readline from 'node:readline';
 import { Agent } from './agent.ts';
+import type { EntryId } from './proto.ts';
 import { KEY_BINDINGS, parseCli, UsageError, type WatchArgs } from './cli.ts';
 import { Connection } from './connection.ts';
 import {
@@ -113,6 +114,7 @@ async function watch(args: WatchArgs, env: NodeJS.ProcessEnv, err: (text: string
         // The room asked this member's own agent for a dialog; `addFiles` is declared below
         // and closed over, so the two halves of Add videos are the same code path.
         onPick: () => void addFiles(),
+        onPickFor: entry => void declareFor(entry),
     });
     agent = liveAgent;
 
@@ -129,7 +131,9 @@ async function watch(args: WatchArgs, env: NodeJS.ProcessEnv, err: (text: string
             startAtFolder(config.mediaDir ?? env.ALAVEZ_MEDIA_DIR, existsSync),
         );
         if (picked === NO_DIALOG) {
+            // Said in the room as well: the button that opened this is there, not here.
             notify(t('pick.noDialog'), 5000);
+            liveAgent.tell(t('pick.noDialog'));
             return false;
         }
         if (picked.length === 0) {
@@ -138,6 +142,32 @@ async function watch(args: WatchArgs, env: NodeJS.ProcessEnv, err: (text: string
         }
         await liveAgent.bring(picked);
         return true;
+    };
+
+    /**
+     * The dialog, answering about one entry: this file of mine is that one.
+     *
+     * One file, not many -- the question is about a single entry, and a second choice could
+     * only contradict the first. The dialog opens in the folder of a copy already matched for
+     * that entry when there is one, because the other rip is usually beside it.
+     */
+    const declareFor = async (entry: EntryId): Promise<void> => {
+        const picked = await pickFiles(
+            t('pick.dialogTitleFor', { title: liveAgent.titleOfEntry(entry) }),
+            startAtFolder(config.mediaDir ?? env.ALAVEZ_MEDIA_DIR, existsSync),
+            { many: false },
+        );
+        if (picked === NO_DIALOG) {
+            notify(t('pick.noDialog'), 5000);
+            liveAgent.tell(t('pick.noDialog'));
+            return;
+        }
+        const path = picked[0];
+        if (path === undefined) {
+            notify(t('pick.cancelled'), 2000);
+            return;
+        }
+        await liveAgent.give(entry, path);
     };
 
     if (mpv) {

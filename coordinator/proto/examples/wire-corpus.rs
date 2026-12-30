@@ -154,6 +154,22 @@ fn main() {
     case(
         &mut out,
         "client",
+        "PickFor",
+        &ClientFrame::PickFor {
+            entry: "e1".to_string().into(),
+        },
+    );
+    case(
+        &mut out,
+        "client",
+        "Notice",
+        &ClientFrame::Notice {
+            text: "No file dialog on this desktop.".into(),
+        },
+    );
+    case(
+        &mut out,
+        "client",
         "SetRoomName",
         &ClientFrame::SetRoomName {
             name: "Noche de cine".to_string(),
@@ -353,6 +369,22 @@ fn main() {
     );
     case(&mut out, "server", "Ping", &ServerFrame::Ping);
     case(&mut out, "server", "Pick", &ServerFrame::Pick);
+    case(
+        &mut out,
+        "server",
+        "PickFor",
+        &ServerFrame::PickFor {
+            entry: "e1".to_string().into(),
+        },
+    );
+    case(
+        &mut out,
+        "server",
+        "Noticed",
+        &ServerFrame::Noticed {
+            text: "No file dialog on this desktop.".into(),
+        },
+    );
     case(
         &mut out,
         "server",

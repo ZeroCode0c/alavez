@@ -15,6 +15,7 @@ import { FRAME_RATE, Spfp1Stream } from './features/spfp1.ts';
 import { t } from './i18n.ts';
 import type { Logger } from './log.ts';
 import { decodeWindow, extractFeatureTrack, toolsFrom, type FfmpegTools } from './media/ffmpeg.ts';
+import { looksLikeTheSameFilm } from './media/alike.ts';
 import { frameFor, inspect, type LocalFile } from './media/entry.ts';
 import type { MpvPlayer, UserAction } from './mpv/player.ts';
 import { chatText, holderText, statusText } from './osd.ts';
@@ -103,6 +104,14 @@ export interface AgentDeps {
      * it can do is ask, and all this does is open the dialog.
      */
     onPick?(): void | Promise<void>;
+    /**
+     * Opens the same dialog to answer about one entry: "this file of mine is that one".
+     *
+     * Separate from [`onPick`] because what is done with the answer is different -- one copy
+     * declared against an entry that exists, never a new entry -- and because the dialog can
+     * start in a better place when the film is known.
+     */
+    onPickFor?(entry: EntryId): void | Promise<void>;
     /** Called with the id the room minted, so it can be filed under this room. */
     onIdentified?(room: string, member: MemberId): void | Promise<void>;
     tools?: FfmpegTools;
@@ -345,6 +354,14 @@ export class Agent {
                 // whole of it: nothing reaches the room until somebody picks a file in it.
                 void this.deps.onPick?.();
                 return;
+            case 'PickFor':
+                // The same dialog, a different question: not what to add, but which of this
+                // person's files is the entry they pointed at. The answer is a `Declare`, so a
+                // second rip of a film already in the playlist becomes a copy of it rather
+                // than a second entry -- which, before this, could only be said by typing
+                // `give <n> <path>` at this agent's terminal.
+                void this.deps.onPickFor?.(frame.Data.Entry);
+                return;
             case 'Said':
                 this.deps.notify(
                     chatText(frame.Data.Line, id => this.nameOf(id)),
@@ -386,6 +403,11 @@ export class Agent {
             return { ...e, Holders: holders };
         });
         this.snapshot = { ...this.snapshot, Details: details };
+    }
+
+    /** What an entry is called, for anything outside this class that has to name one. */
+    titleOfEntry(entry: EntryId): string {
+        return this.titleOf(entry);
     }
 
     private titleOf(entry: EntryId): string {
@@ -592,6 +614,16 @@ export class Agent {
 
     // ---------- the files ----------
 
+    /**
+     * Says something to this member's own room page, and to nobody else.
+     *
+     * The OSD and the terminal are where this used to say everything, which are the two places
+     * a person is not looking when they have just pressed a button in the room.
+     */
+    tell(text: string): void {
+        if (text) this.deps.connection.send({ Type: 'Notice', Data: { Text: text } });
+    }
+
     /** Reads files somebody picked and brings them to the room. */
     async bring(paths: string[]): Promise<void> {
         const fresh: NewEntry[] = [];
@@ -601,7 +633,9 @@ export class Agent {
             try {
                 file = await inspect(path, { tools: this.tools });
             } catch (err) {
-                this.deps.notify(t('agent.unreadable', { path, message: (err as Error).message }), 6000);
+                const said = t('agent.unreadable', { path, message: (err as Error).message });
+                this.deps.notify(said, 6000);
+                this.tell(said);
                 continue;
             }
             this.known.set(file.quickHash, file);
@@ -611,6 +645,22 @@ export class Agent {
             if (existing) {
                 this.declare(existing.Id, file);
                 continue;
+            }
+
+            // The hash only ever matches a byte-identical copy, and the point of this program
+            // is that it usually will not: a different rip of a film already in the playlist
+            // comes through here and becomes a *second entry*, silently, which is the worst
+            // thing the playlist can do. The duration is the one cheap signal there is -- the
+            // same rule the coordinator uses to refuse a declaration -- so when it lines up
+            // with something already there, say so instead of pretending nothing happened.
+            // Not decided here: picking for somebody would be guessing, and two episodes of
+            // the same length would be guessed wrong.
+            const alike = this.snapshot?.Details.find(e =>
+                looksLikeTheSameFilm(file.duration, e.Duration),
+            );
+            if (alike) {
+                this.tell(t('agent.maybeACopy', { title: alike.Title }));
+                this.deps.notify(t('agent.maybeACopy', { title: alike.Title }), 8000);
             }
 
             const thumbnail = await this.uploadFrame(file);

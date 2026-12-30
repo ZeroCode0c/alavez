@@ -42,6 +42,26 @@
   {
     "json": {
       "Data": {
+        "Entry": "e1"
+      },
+      "Type": "PickFor"
+    },
+    "kind": "client",
+    "name": "PickFor"
+  },
+  {
+    "json": {
+      "Data": {
+        "Text": "No file dialog on this desktop."
+      },
+      "Type": "Notice"
+    },
+    "kind": "client",
+    "name": "Notice"
+  },
+  {
+    "json": {
+      "Data": {
         "Name": "Noche de cine"
       },
       "Type": "SetRoomName"
@@ -526,6 +546,26 @@
     },
     "kind": "server",
     "name": "Pick"
+  },
+  {
+    "json": {
+      "Data": {
+        "Entry": "e1"
+      },
+      "Type": "PickFor"
+    },
+    "kind": "server",
+    "name": "PickFor"
+  },
+  {
+    "json": {
+      "Data": {
+        "Text": "No file dialog on this desktop."
+      },
+      "Type": "Noticed"
+    },
+    "kind": "server",
+    "name": "Noticed"
   },
   {
     "json": {

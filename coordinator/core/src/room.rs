@@ -1029,6 +1029,45 @@ impl Room {
         vec![Effect::ToAgent(who.clone(), Box::new(ServerFrame::Pick))]
     }
 
+    /// Relays what a member's agent had to say to that member's room half, and nowhere else.
+    ///
+    /// The coordinator does not read it and does not keep it: an agent speaks only to the
+    /// person whose agent it is, and this is the only frame in the protocol that travels that
+    /// way round. A member with nothing but an agent attached gets nothing, which is right --
+    /// there is no page to put it on.
+    pub fn notice(&mut self, who: &MemberId, text: String) -> Vec<Effect> {
+        if text.is_empty() || self.roster.get(who).is_none() {
+            return Vec::new();
+        }
+        vec![Effect::ToMember(
+            who.clone(),
+            Box::new(ServerFrame::Noticed { text }),
+        )]
+    }
+
+    /// Relays a request to point at one entry's copy, to this member's own agent.
+    ///
+    /// The same relay as [`Self::pick_files`] and a different question: not "what shall I add"
+    /// but "which of my files is that one". An entry the room does not have is not asked
+    /// about, so a stale page cannot send its agent looking for something that was removed.
+    pub fn pick_for(&mut self, who: &MemberId, entry: &EntryId) -> Vec<Effect> {
+        let Some(member) = self.roster.get(who) else {
+            return Vec::new();
+        };
+        if !member.attachments().has_agent() {
+            return Vec::new();
+        }
+        if !self.playlist.iter().any(|e| &e.id == entry) {
+            return Vec::new();
+        }
+        vec![Effect::ToAgent(
+            who.clone(),
+            Box::new(ServerFrame::PickFor {
+                entry: entry.clone(),
+            }),
+        )]
+    }
+
     fn push_chat(&mut self, line: ChatLine) {
         self.chat.push_back(line);
         while self.chat.len() > CHAT_HISTORY {

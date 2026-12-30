@@ -28,6 +28,15 @@ export interface Actions {
     readonly renameRoom: (name: string) => void;
     /** Open this machine's own file dialog, through the agent. */
     readonly addVideos: () => void;
+    /**
+     * Say which of your files this entry is, through the same dialog.
+     *
+     * Not the same as [`addVideos`]: the answer is a copy declared against an entry that
+     * already exists, never a new one. It is the only way to bring a *different rip* of
+     * something already in the playlist, which is what this whole program is for -- and until
+     * it existed, the only way to say it was `give <n> <path>` at the agent's terminal.
+     */
+    readonly claimCopy: (entry: EntryId) => void;
     /** Go, on purpose. Off the list at once. */
     readonly leave: () => void;
 }

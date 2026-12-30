@@ -43,6 +43,7 @@
   "now.reference": "{name} keeps the time",
   "pick.cancelled": "Nothing picked.",
   "pick.dialogTitle": "Pick your copy",
+  "pick.dialogTitleFor": "Which of your files is “{title}”?",
   "pick.noDialog": "No file dialog here; type a path instead.",
   "pick.notFound": "There is no file at {path}.",
   "pick.prompt": "Path to your copy: ",
@@ -65,5 +66,6 @@
   "status.notYours": "you do not have this one",
   "status.title": "alavez · {room}",
   "stub.listening": "Stub coordinator on {url}",
-  "stub.room": "Room {room}, token {token}"
+  "stub.room": "Room {room}, token {token}",
+  "agent.maybeACopy": "This looks like it could be another copy of “{title}”, already in the playlist. If it is, remove the entry this just made and press “I have this one” on {title} instead."
 }

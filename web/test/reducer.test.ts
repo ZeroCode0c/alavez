@@ -248,3 +248,21 @@ describe('looking somebody up', () => {
         expect(memberOf(state.snapshot!, null)).toBeNull();
     });
 });
+
+describe('what your own agent tells you', () => {
+    it('is kept for you and shown, because the OSD is not where you are looking', () => {
+        // The agent used to say everything on mpv's OSD and on its own terminal — the two
+        // places somebody who just pressed a button in the room is not looking.
+        const state = reduce(EMPTY_ROOM, {
+            Type: 'Noticed',
+            Data: { Text: 'no file dialog on this desktop' },
+        });
+        expect(state.notice).toBe('no file dialog on this desktop');
+    });
+
+    it('is replaced by the next one, because it answers the last thing you did', () => {
+        const first = reduce(EMPTY_ROOM, { Type: 'Noticed', Data: { Text: 'first' } });
+        const second = reduce(first, { Type: 'Noticed', Data: { Text: 'second' } });
+        expect(second.notice).toBe('second');
+    });
+});

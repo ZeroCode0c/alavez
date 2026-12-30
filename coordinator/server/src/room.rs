@@ -322,6 +322,8 @@ impl Task {
             ClientFrame::Say { text } => self.room.say(&who, text, now),
             // The room half asks for the file dialog; only this member's own agent is told.
             ClientFrame::PickFiles => self.room.pick_files(&who),
+            ClientFrame::PickFor { entry } => self.room.pick_for(&who, &entry),
+            ClientFrame::Notice { text } => self.room.notice(&who, text),
         }
     }
 

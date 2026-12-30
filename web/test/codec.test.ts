@@ -56,6 +56,10 @@ const HAND_WRITTEN: Readonly<Record<string, ClientFrame>> = {
     Pong: { Type: 'Pong' },
     Resync: { Type: 'Resync' },
     PickFiles: { Type: 'PickFiles' },
+    PickFor: { Type: 'PickFor', Data: { Entry: e1 } },
+    // Only an agent ever sends this one; the room still has to spell it the same way, which
+    // is the whole purpose of a corpus shared by both halves.
+    Notice: { Type: 'Notice', Data: { Text: 'No file dialog on this desktop.' } },
     SetRoomName: { Type: 'SetRoomName', Data: { Name: 'Noche de cine' } },
     TimeRequest: { Type: 'TimeRequest', Data: { Sent: 1_767_000_000_000 } },
     SetName: { Type: 'SetName', Data: { Name: 'Lucía' } },

@@ -31,6 +31,28 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **A second rip can be claimed from the room, which is what this program is for.** "Add
+  videos" folds a file into an entry that already exists only when the quick hash matches,
+  and a quick hash matches only a byte-identical copy -- while the whole premise here is that
+  two people hold *different* rips. So somebody's second rip of a film already in the
+  playlist became a **second entry**, silently, with its own thumbnail and its own feature
+  track, and the two members each sat out the other's. The only way to say otherwise was
+  `give <n> <path>` at the agent's terminal: the one action the program exists for had no
+  button. A row you are sitting out now carries one ("I have this one"), and a row whose copy
+  was refused carries another ("Pick another file"); both open your own desktop's dialog
+  through your agent and declare against *that* entry. New frames `PickFor` (room to
+  coordinator) and `PickFor` (coordinator to that member's agent).
+- **Your agent can say something to you in the room.** It saw things the room could not -- a
+  file that will not open, a desktop with no file dialog on it, a pick that is probably a copy
+  of something already in the playlist -- and said all of it on mpv's OSD and on its own
+  terminal, which are the two places somebody who has just pressed a button in the room is not
+  looking. New frames `Notice` and `Noticed`, relayed to the room half of the member who sent
+  it and to nobody else: not chat, not kept, not narrated.
+- **Adding a file that is probably a copy says so.** The agent compares the length against
+  every entry already in the playlist, by the coordinator's own rule (two per cent or ten
+  seconds, whichever is kinder, or one per cent once a frame-rate conversion is allowed for),
+  and says which entry it might belong to. It does not decide: two episodes of the same length
+  would be decided wrong, and that is written down as a test.
 - **A film that ends no longer breaks the room.** Nothing noticed the last frame: the
   position went on being extrapolated past it, and every player reported that it had stopped
   playing -- which to the election is what a broken leader looks like, so three seconds later

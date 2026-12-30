@@ -693,6 +693,13 @@ input:focus-visible {
     white-space: nowrap;
 }
 
+/* A line meant for one person: their own agent answering something they just did. Amber,
+   like the other things that are worth reading and not alarming. */
+.banner--mine {
+    border-color: var(--them);
+    color: var(--them);
+}
+
 /* How to bring an agent to this room. Under the button it would enable, because a disabled
    button with nothing said about it is a dead end, and this is the way out of it. */
 .add__how {

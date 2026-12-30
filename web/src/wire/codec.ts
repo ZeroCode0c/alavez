@@ -240,6 +240,15 @@ const checkServerData = (type: ServerFrameType, data: Record<string, unknown>): 
         case 'Rejected':
             oneOf(data, 'Reason', REJECTION, 'Rejected');
             return;
+        case 'Noticed':
+            str(data, 'Text', 'Noticed');
+            return;
+        case 'PickFor':
+            // Addressed to this member's *agent*, like `Pick`, and checked here anyway: the
+            // room reads every frame the coordinator can emit, so that a tag it does not act
+            // on is still a tag it cannot be confused by.
+            str(data, 'Entry', 'PickFor');
+            return;
         case 'Ping':
         case 'Pick':
             return;

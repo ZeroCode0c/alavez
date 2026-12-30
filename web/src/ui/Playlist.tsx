@@ -58,6 +58,7 @@ export const Playlist = ({
                     members={members}
                     me={me}
                     playing={current === entry.Id}
+                    hasAgent={hasAgent}
                     speaker={speaker}
                     actions={actions}
                 />
@@ -90,11 +91,13 @@ interface RowProps {
     readonly members: readonly MemberInfo[];
     readonly me: MemberId | null;
     readonly playing: boolean;
+    /** Whether this member has an agent to ask; without one there is no dialog to open. */
+    readonly hasAgent: boolean;
     readonly speaker: Speaker;
     readonly actions: Actions;
 }
 
-const Row = ({ entry, index, last, members, me, playing, speaker, actions }: RowProps) => {
+const Row = ({ entry, index, last, members, me, playing, hasAgent, speaker, actions }: RowProps) => {
     const { t, say } = speaker;
     const availability = describeAvailability(entry, members, me);
     const copy = matchedCopy(entry, me);
@@ -123,7 +126,27 @@ const Row = ({ entry, index, last, members, me, playing, speaker, actions }: Row
                  * the point: it is how anybody can see which copy each member brought.
                  */}
                 {copy.path === null ? (
-                    <span class="entry__path entry__path--missing">{t('playlist.sittingOut')}</span>
+                    /*
+                     * You are sitting this one out -- and until there was a button here, that
+                     * was the end of it as far as the room was concerned. A different rip of
+                     * a film already in the playlist cannot be brought with "Add videos": it
+                     * is folded into an existing entry only when the quick hash matches, and
+                     * a different rip never matches, so it became a *second* entry instead.
+                     * The one action this whole program exists for was reachable only by
+                     * typing `give <n> <path>` at the agent's terminal. It is this button.
+                     */
+                    <span class="entry__path entry__path--missing">
+                        {t('playlist.sittingOut')}
+                        {hasAgent ? (
+                            <button
+                                type="button"
+                                class="tiny claim"
+                                onClick={() => actions.claimCopy(entry.Id)}
+                            >
+                                {t('playlist.claim')}
+                            </button>
+                        ) : null}
+                    </span>
                 ) : copy.holding !== null && !canPlay(copy.holding) ? (
                     /*
                      * The file was picked and refused. Saying which file and why is the whole
@@ -136,6 +159,16 @@ const Row = ({ entry, index, last, members, me, playing, speaker, actions }: Row
                                 ? 'playlist.notThisFilm'
                                 : 'playlist.couldNotAlign',
                         )}
+                        {/* The one case where the person can do something: pick another file. */}
+                        {hasAgent ? (
+                            <button
+                                type="button"
+                                class="tiny claim"
+                                onClick={() => actions.claimCopy(entry.Id)}
+                            >
+                                {t('playlist.claimAgain')}
+                            </button>
+                        ) : null}
                     </span>
                 ) : (
                     <span class="entry__path" title={copy.path}>

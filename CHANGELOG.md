@@ -43,6 +43,31 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **The agent is now the other half of *you*, instead of a second person in the room.** This is
+  the one that made the whole program look broken, and it was never where anybody looked. A
+  member of a room is a browser **and** an agent: the coordinator fills the agent slot on a
+  member that already exists when the agent names which one. The handover link named nobody --
+  it carried the room and not the person -- so the agent arrived as a stranger and the
+  coordinator did the only thing left to it: it made a *second* member. Counted, in the room:
+  two members where there should have been one, the browser's with `HasAgent: false` for ever.
+  So the row said mpv was shut, *Add videos* never came out of its disabled state, and
+  `PickFiles` was never sent. **The file dialog worked the whole time. Nothing ever called it.**
+  `alavez://watch?url=…&member=<id>` now says who, the command the room prints carries
+  `--member <id>`, and the agent takes either. The Jellyfin fork this replaced had this right
+  and it was lost on the way here: its handover was `syncplay-mpv://join?invite=…&handover=1`,
+  and the invite "redeems into a session for that same user's own account".
+  The member rides on the handover and on no other link: an invite is given to other people,
+  and somebody else's agent reading a member id out of one would claim a place that is not
+  theirs. A test pins that the wrapped invite stays clean.
+- **The file dialog stops swallowing the one failure that is this program's fault.** Its stderr
+  went to `ignore`, so a dialog that refused its arguments -- an exit code and a complaint,
+  having never drawn a window -- looked exactly like somebody pressing Cancel. And the first
+  dialog installed won even when the first dialog installed was broken, which on a real machine
+  it was: `yad` 15.0 against GTK 3.24.52 dies on its own assertion and exits 252 having drawn
+  nothing, intermittently, and it was the only one installed. A dialog that fails is now named
+  out loud and steps aside for the next one; when every one of them fails there is no dialog,
+  which the room already knows how to say. Cancelling is still just an answer. There were no
+  tests here at all, which is why none of this was noticed; there are twelve now.
 - **The room says whether handing itself to an agent worked, instead of guessing.** Pressing
   *Open in mpv* did nothing visible, and the page went on showing the same conditional
   sentence it showed before the press -- so a browser that had never been asked read exactly

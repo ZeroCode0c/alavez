@@ -189,6 +189,12 @@ pub struct ChatLine {
 pub struct RoomSnapshot {
     /// Which room.
     pub room: RoomId,
+    /// What somebody called it, if anybody did.
+    ///
+    /// Optional on purpose: a room needs no name to work, so this is empty until somebody
+    /// chooses to fill it and anybody may empty it again. A client with nothing here names the
+    /// room after its id rather than asking.
+    pub name: Option<String>,
     /// Everybody in it, including those who are `Abandoned`.
     pub members: Vec<MemberInfo>,
     /// The playlist, in order.

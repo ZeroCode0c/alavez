@@ -22,10 +22,13 @@ async fn main() -> std::process::ExitCode {
     };
 
     if !config.web.is_dir() {
+        // Say where it actually looked. A relative default read against the wrong working
+        // directory is the one way this goes wrong, and it is invisible unless it is spelled out.
+        let looked = std::path::absolute(&config.web).unwrap_or_else(|_| config.web.clone());
         eprintln!(
             "alavez: {} is not a directory, so there is no room to serve; \
              the endpoints work regardless",
-            config.web.display()
+            looked.display()
         );
     }
 

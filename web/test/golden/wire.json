@@ -41,6 +41,16 @@
   },
   {
     "json": {
+      "Data": {
+        "Name": "Noche de cine"
+      },
+      "Type": "SetRoomName"
+    },
+    "kind": "client",
+    "name": "SetRoomName"
+  },
+  {
+    "json": {
       "Type": "Pong"
     },
     "kind": "client",
@@ -375,6 +385,7 @@
               "ToleranceMs": 400.0
             }
           ],
+          "Name": "Noche de cine",
           "Now": 1767000000001,
           "Playback": {
             "At": 1767000000000,
@@ -486,6 +497,7 @@
               "ToleranceMs": 400.0
             }
           ],
+          "Name": "Noche de cine",
           "Now": 1767000000001,
           "Playback": {
             "At": 1767000000000,

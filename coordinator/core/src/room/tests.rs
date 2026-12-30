@@ -426,7 +426,7 @@ fn a_heartbeat_from_an_old_epoch_is_refused() {
     let now = Instant::now();
     let mut room = populated(2, now);
 
-    let effects = room.heartbeat(&member(1), Epoch(99), true, now);
+    let effects = room.heartbeat(&member(1), Epoch(99), &entry_id(1), ContentTicks(0), true, now);
 
     assert!(
         effects.iter().any(|e| matches!(
@@ -728,4 +728,264 @@ fn a_member_cannot_put_words_in_the_rooms_mouth() {
 
     assert_eq!(forged.from, Some(member(1)), "a member's line lost its author");
     assert_eq!(forged.about, None, "a member's line gained a subject");
+}
+
+// ---- the leader's clock is the room's clock -------------------------------------------
+
+/// A room playing one entry, with `member(1)` leading, advanced past the start delay.
+fn watching(now: Instant) -> (Room, Instant) {
+    let mut room = populated(2, now);
+    room.add_entries(
+        &member(1),
+        vec![(entry_id(1), film("A", "aaaa0000bbbb1111", "/f/a.mkv", 7_200))],
+        now,
+    );
+    room.play(&entry_id(1), ContentTicks(0), now);
+    let Playback::Waiting { until, .. } = room.playback().clone() else {
+        panic!("not waiting")
+    };
+    room.tick(until);
+    assert!(matches!(room.playback(), Playback::Playing { .. }));
+    assert_eq!(room.leader(), Some(&member(1)), "the test needs a known leader");
+    (room, until)
+}
+
+fn beat(room: &mut Room, who: &MemberId, position: ContentTicks, now: Instant) -> Vec<Effect> {
+    let epoch = room.snapshot(now).leader.expect("a leader").epoch;
+    room.heartbeat(who, epoch, &entry_id(1), position, true, now)
+}
+
+#[test]
+fn a_leader_a_little_out_does_not_move_the_room() {
+    let (mut room, started) = watching(Instant::now());
+    let at = started + Duration::from_secs(60);
+    let derived = room.playback().position(at).expect("playing");
+
+    let effects = beat(&mut room, &member(1), ContentTicks(derived.0 + 100 * 10_000), at);
+
+    assert!(
+        !effects.iter().any(|e| matches!(e, Effect::Broadcast(f)
+            if matches!(f.as_ref(), ServerFrame::Act(proto::frames::Command::Sync { .. })))),
+        "a tenth of a second made the room chase its own jitter"
+    );
+    assert_eq!(room.playback().position(at), Some(derived));
+}
+
+#[test]
+fn a_leader_genuinely_adrift_becomes_the_clock() {
+    let (mut room, started) = watching(Instant::now());
+    let at = started + Duration::from_secs(60);
+    let measured = ContentTicks(90 * SECOND);
+
+    let effects = beat(&mut room, &member(1), measured, at);
+
+    let synced = effects.iter().find_map(|e| match e {
+        Effect::Broadcast(f) => match f.as_ref() {
+            ServerFrame::Act(proto::frames::Command::Sync { position, entry, .. }) => {
+                Some((*position, entry.clone()))
+            }
+            _ => None,
+        },
+        _ => None,
+    });
+    assert_eq!(
+        synced,
+        Some((measured, entry_id(1))),
+        "the room kept extrapolating instead of believing the measurement"
+    );
+    assert_eq!(room.playback().position(at), Some(measured));
+    // And it carries on from there rather than jumping back.
+    assert_eq!(
+        room.playback().position(at + Duration::from_secs(10)),
+        Some(ContentTicks(100 * SECOND))
+    );
+}
+
+#[test]
+fn a_follower_adrift_is_its_own_problem() {
+    let (mut room, started) = watching(Instant::now());
+    let at = started + Duration::from_secs(60);
+    let derived = room.playback().position(at).expect("playing");
+
+    beat(&mut room, &member(2), ContentTicks(90 * SECOND), at);
+
+    assert_eq!(
+        room.playback().position(at),
+        Some(derived),
+        "a follower dragged the whole room onto its own clock"
+    );
+}
+
+#[test]
+fn a_heartbeat_about_another_entry_moves_nothing() {
+    let (mut room, started) = watching(Instant::now());
+    let at = started + Duration::from_secs(60);
+    let derived = room.playback().position(at).expect("playing");
+    let epoch = room.snapshot(at).leader.expect("a leader").epoch;
+
+    room.heartbeat(
+        &member(1),
+        epoch,
+        &entry_id(9),
+        ContentTicks(90 * SECOND),
+        true,
+        at,
+    );
+
+    assert_eq!(
+        room.playback().position(at),
+        Some(derived),
+        "a player that had not caught up dragged the room onto a film it had left"
+    );
+}
+
+#[test]
+fn nothing_is_re_anchored_while_the_room_is_paused() {
+    let (mut room, started) = watching(Instant::now());
+    let at = started + Duration::from_secs(60);
+    room.pause(at);
+    let held = room.playback().position(at).expect("paused");
+
+    beat(&mut room, &member(1), ContentTicks(90 * SECOND), at);
+
+    assert_eq!(room.playback().position(at), Some(held));
+    assert!(matches!(room.playback(), Playback::Paused { .. }));
+}
+
+// ---- names, and saying so out loud ----------------------------------------------------
+
+fn renamed_to(effects: &[Effect]) -> Option<String> {
+    effects.iter().find_map(|e| match e {
+        Effect::Broadcast(f) => match f.as_ref() {
+            ServerFrame::MemberChanged { member } => Some(member.name.clone()),
+            _ => None,
+        },
+        _ => None,
+    })
+}
+
+#[test]
+fn somebody_who_arrived_without_a_name_can_still_get_one() {
+    // The bug this closes: a client whose cookie is not honoured joins with no name, is given
+    // a placeholder, asks the person who they are, and sends SetName — which used to go
+    // nowhere, so they were called the placeholder for the rest of the evening.
+    let now = Instant::now();
+    let mut room = new_room(now);
+    room.hello(None, member(1), "Guest".into(), AttachmentKind::Room, AttachmentId(1), now);
+
+    let effects = room.set_name(&member(1), "Marco", now);
+
+    assert_eq!(renamed_to(&effects).as_deref(), Some("Marco"));
+    assert_eq!(room.roster().get(&member(1)).unwrap().name(), "Marco");
+}
+
+#[test]
+fn a_name_is_trimmed_and_an_empty_one_is_refused() {
+    let now = Instant::now();
+    let mut room = populated(1, now);
+
+    assert_eq!(
+        renamed_to(&room.set_name(&member(1), "   Marco  ", now)).as_deref(),
+        Some("Marco")
+    );
+    assert!(room.set_name(&member(1), "   ", now).is_empty(), "a room cannot draw a blank");
+    assert_eq!(room.roster().get(&member(1)).unwrap().name(), "Marco");
+}
+
+#[test]
+fn a_name_cannot_be_made_long_enough_to_wreck_everybody_elses_room() {
+    let now = Instant::now();
+    let mut room = populated(1, now);
+
+    room.set_name(&member(1), &"a".repeat(10_000), now);
+
+    assert_eq!(room.roster().get(&member(1)).unwrap().name().chars().count(), MAX_NAME);
+}
+
+#[test]
+fn renaming_to_the_same_thing_says_nothing() {
+    let now = Instant::now();
+    let mut room = populated(1, now);
+    room.set_name(&member(1), "Marco", now);
+
+    assert!(room.set_name(&member(1), "Marco", now).is_empty(), "it told the room twice");
+}
+
+#[test]
+fn a_stranger_has_no_name_to_change() {
+    let now = Instant::now();
+    let mut room = populated(1, now);
+    assert!(room.set_name(&member(42), "Marco", now).is_empty());
+}
+
+#[test]
+fn a_replaced_socket_is_told_so_and_the_new_one_is_not() {
+    // Superseded is about a connection, not a person. Addressed to the member it would reach
+    // the socket doing the replacing, which a client treats as final — so reconnecting would
+    // close the room it just reopened.
+    let now = Instant::now();
+    let mut room = populated(1, now);
+
+    let (_, _, effects) = room.hello(
+        Some(member(1)),
+        member(9),
+        "Marco".into(),
+        AttachmentKind::Room,
+        AttachmentId(500),
+        now,
+    );
+
+    let superseded: Vec<_> = effects
+        .iter()
+        .filter(|e| {
+            matches!(e, Effect::ToAttachment(_, f)
+                if matches!(f.as_ref(), ServerFrame::Rejected { reason: Rejection::Superseded }))
+        })
+        .collect();
+    assert_eq!(superseded.len(), 1);
+    assert!(
+        matches!(superseded[0], Effect::ToAttachment(at, _) if *at == AttachmentId(10)),
+        "it was sent somewhere other than the socket it is about: {superseded:?}"
+    );
+    assert!(
+        !effects.iter().any(|e| matches!(e, Effect::ToMember(_, f)
+            if matches!(f.as_ref(), ServerFrame::Rejected { .. }))),
+        "the new socket was told it had been replaced"
+    );
+}
+
+#[test]
+fn arriving_and_dropping_out_are_announced_without_waiting_for_a_snapshot() {
+    let now = Instant::now();
+    let mut room = new_room(now);
+
+    let (_, _, arrival) = room.hello(
+        None, member(1), "Marco".into(), AttachmentKind::Room, AttachmentId(1), now,
+    );
+    assert!(renamed_to(&arrival).is_some(), "nobody was told anybody had arrived");
+
+    let gone = room.detach(AttachmentId(1), now);
+    assert!(renamed_to(&gone).is_some(), "nobody was told anybody had dropped out");
+}
+
+#[test]
+fn a_room_has_no_name_until_somebody_gives_it_one() {
+    let now = Instant::now();
+    let mut room = populated(1, now);
+    assert_eq!(room.snapshot(now).name, None, "it invented a name nobody asked for");
+
+    room.set_room_name("Noche de Code Geass", now);
+    assert_eq!(room.snapshot(now).name.as_deref(), Some("Noche de Code Geass"));
+
+    // Anybody may take it away again, because there is nobody who may not.
+    room.set_room_name("   ", now);
+    assert_eq!(room.snapshot(now).name, None, "an empty name was kept as a blank");
+}
+
+#[test]
+fn naming_the_room_the_same_thing_twice_says_nothing() {
+    let now = Instant::now();
+    let mut room = populated(1, now);
+    room.set_room_name("Cine", now);
+    assert!(room.set_room_name("Cine", now).is_empty());
 }

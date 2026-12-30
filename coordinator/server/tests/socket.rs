@@ -647,3 +647,76 @@ async fn asking_for_the_file_dialog_reaches_your_own_agent_and_nobody_else() {
     .await;
     assert!(quiet, "nor somebody else's agent's");
 }
+
+#[tokio::test]
+async fn somebody_given_a_placeholder_name_can_say_who_they_actually_are() {
+    // The bug this closes was visible: a client whose cookie is not honoured joins with no
+    // name, is given a placeholder, asks the person who they are, and sends `SetName` — which
+    // used to be dropped, so they were called the placeholder for the rest of the evening.
+    let address = coordinator().await;
+    let token = make_room(address).await;
+
+    let mut socket = open(address).await;
+    let who = hello(&mut socket, &token, None, AttachmentKind::Room).await;
+
+    say(
+        &mut socket,
+        &ClientFrame::SetName {
+            name: "  Marco  ".to_string(),
+        },
+    )
+    .await;
+
+    // Announced at once, not only on the next snapshot. Arriving announced them too, under
+    // the placeholder, so this waits for the name they chose rather than the first frame about
+    // them — and times out, failing, if the rename is dropped as it used to be.
+    let named = until(&mut socket, |frame| match frame {
+        ServerFrame::MemberChanged { member } if member.id == who && member.name == "Marco" => {
+            Some(member.name.clone())
+        }
+        _ => None,
+    })
+    .await;
+    assert_eq!(named, "Marco", "the name was taken but not trimmed");
+}
+
+#[tokio::test]
+async fn anybody_may_name_the_room_and_anybody_may_take_the_name_away() {
+    let address = coordinator().await;
+    let token = make_room(address).await;
+
+    let mut one = open(address).await;
+    hello(&mut one, &token, None, AttachmentKind::Room).await;
+    let mut two = open(address).await;
+    hello(&mut two, &token, None, AttachmentKind::Room).await;
+
+    // The second arrival names it: there is no owner to ask.
+    say(
+        &mut two,
+        &ClientFrame::SetRoomName {
+            name: "Noche de cine".to_string(),
+        },
+    )
+    .await;
+    let named = until(&mut one, |frame| match frame {
+        ServerFrame::Snapshot { snapshot } => snapshot.name.clone(),
+        _ => None,
+    })
+    .await;
+    assert_eq!(named, "Noche de cine");
+
+    // And the first takes it away again, which is the same absence of authority.
+    say(
+        &mut one,
+        &ClientFrame::SetRoomName {
+            name: String::new(),
+        },
+    )
+    .await;
+    let cleared = until(&mut two, |frame| match frame {
+        ServerFrame::Snapshot { snapshot } if snapshot.name.is_none() => Some(()),
+        _ => None,
+    })
+    .await;
+    assert_eq!(cleared, ());
+}

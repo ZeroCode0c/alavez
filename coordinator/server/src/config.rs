@@ -22,8 +22,25 @@ use std::path::PathBuf;
 /// be something somebody typed, not the default.
 pub const DEFAULT_BIND: &str = "127.0.0.1:8347";
 
-/// Where the built room is looked for unless told otherwise.
+/// Where the built room is looked for unless told otherwise, from the repository root.
 pub const DEFAULT_WEB: &str = "web/dist";
+
+/// And from inside the Cargo workspace, which is where `cargo run -p alavez` starts.
+///
+/// The room is built to `web/dist` at the root of the repository, one level above the
+/// workspace, so the documented way to start the coordinator would otherwise find no room and
+/// serve 404s to everybody. Looking in both places is the difference between the command in the
+/// README working and the command in the README needing a flag nobody was told about.
+pub const DEFAULT_WEB_IN_WORKSPACE: &str = "../web/dist";
+
+/// The first of the two that exists, or the first of them when neither does.
+fn default_web() -> PathBuf {
+    [DEFAULT_WEB, DEFAULT_WEB_IN_WORKSPACE]
+        .into_iter()
+        .map(PathBuf::from)
+        .find(|candidate| candidate.is_dir())
+        .unwrap_or_else(|| PathBuf::from(DEFAULT_WEB))
+}
 
 /// How much of the machine a stranger may make this process hold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,7 +102,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             bind: DEFAULT_BIND.parse().expect("the default address parses"),
-            web: PathBuf::from(DEFAULT_WEB),
+            web: default_web(),
             limits: Limits::default(),
         }
     }
@@ -107,7 +124,8 @@ alavez — the coordinator of a watch party where everybody brings their own cop
 Usage: alavez [--bind ADDRESS] [--web DIRECTORY]
 
   --bind ADDRESS    where to listen (default 127.0.0.1:8347, also ALAVEZ_BIND)
-  --web DIRECTORY   the built room to serve (default web/dist, also ALAVEZ_WEB)
+  --web DIRECTORY   the built room to serve (default web/dist or ../web/dist,
+                    whichever exists; also ALAVEZ_WEB)
   --help            this
 
 A room is a link and the link is the whole of membership: read SECURITY.md before
@@ -175,6 +193,18 @@ mod tests {
     #[test]
     fn asking_for_help_serves_nothing() {
         assert_eq!(parse(&["--help"]), Ok(Intent::Usage));
+    }
+
+    #[test]
+    fn the_room_is_looked_for_where_it_is_built() {
+        // Whichever of the two it picks depends on where the tests run from; what must hold is
+        // that it is one of them and never something invented.
+        let web = Config::default().web;
+        assert!(
+            web == PathBuf::from(DEFAULT_WEB) || web == PathBuf::from(DEFAULT_WEB_IN_WORKSPACE),
+            "the default web directory came out as {}",
+            web.display()
+        );
     }
 
     #[test]

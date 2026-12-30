@@ -29,6 +29,7 @@ const nothing: Actions = {
     move: () => {},
     say: () => {},
     rename: () => {},
+    renameRoom: () => {},
     addVideos: () => {},
     leave: () => {},
 };
@@ -173,5 +174,30 @@ describe('the room on the page', () => {
         for (const forbidden of ['admin', 'owner', 'host', 'kick', 'permission', 'moderat']) {
             expect(words, forbidden).not.toContain(forbidden);
         }
+    });
+});
+
+describe('the room name', () => {
+    const titled = (name: string | null): string => {
+        const link = arrive();
+        const was = link.room.snapshot;
+        if (was === null) throw new Error('the stub gave no snapshot');
+        return draw({ ...link, room: { ...link.room, snapshot: { ...was, Name: name } } })
+            .innerHTML;
+    };
+
+    it('falls back to the id when nobody has named it', () => {
+        const id = arrive().room.snapshot?.Room ?? '';
+        expect(id).not.toBe('');
+        expect(titled(null)).toContain(id);
+    });
+
+    it('shows the name once somebody has', () => {
+        expect(titled('Noche de cine')).toContain('Noche de cine');
+    });
+
+    it('offers renaming to everybody, because nobody is in charge', () => {
+        // Drawn for a member who did not name it and has no standing of any kind.
+        expect(titled('Noche de cine')).toContain('bar__rename');
     });
 });

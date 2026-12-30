@@ -51,6 +51,7 @@ export const entry = (n: number, holders: readonly Holder[], over: Partial<Entry
 /** A whole room. */
 export const snapshot = (over: Partial<RoomSnapshot> = {}): RoomSnapshot => ({
     Room: 'r-test' as RoomSnapshot['Room'],
+    Name: null,
     Members: [member(1), member(2)],
     Entries: [what(1)],
     Details: [entry(1, [holder(1), holder(2)])],

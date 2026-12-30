@@ -48,6 +48,7 @@
   "member.sittingOut": "sitting this one out",
   "member.synced": "in sync",
   "member.you": "{name} · you",
+  "name.edit": "edit",
   "name.label": "Your name",
   "name.prompt": "What shall we call you?",
   "name.save": "Done",
@@ -97,5 +98,6 @@
     "one": "{count} in the room",
     "other": "{count} in the room"
   },
-  "room.name.edit": "edit"
+  "room.name.edit": "rename the room",
+  "room.name.prompt": "name this room (optional)"
 }

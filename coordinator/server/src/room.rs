@@ -220,15 +220,6 @@ impl Task {
         outbox: mpsc::Sender<ServerFrame>,
         now: Instant,
     ) -> Vec<Effect> {
-        // Which socket of this kind the member had before, so the one that is about to be
-        // replaced can be told. `Effect::ToMember` cannot address a single connection, and by
-        // the time the room has taken this one the old one is no longer current, so this has to
-        // be read first. See the note in the crate documentation.
-        let displaced = claimed
-            .as_ref()
-            .and_then(|id| self.room.roster().get(id))
-            .and_then(|member| member.attachments().current(kind));
-
         self.outboxes.insert(at, outbox);
         let (who, _arrival, effects) = self.room.hello(
             claimed,
@@ -248,31 +239,11 @@ impl Task {
             },
         );
 
-        let (superseded, rest): (Vec<Effect>, Vec<Effect>) =
-            effects.into_iter().partition(Self::is_superseded);
-        if let Some(old) = displaced {
-            for effect in superseded {
-                if let Effect::ToMember(_, frame) = effect {
-                    self.to_attachment(old, &frame);
-                }
-            }
-            // Dropping its sender closes the socket once what is queued has gone out.
-            self.outboxes.remove(&old);
-        }
-        rest
+        // `Superseded` arrives as `Effect::ToAttachment`, addressed to the socket it is about,
+        // so there is nothing here to redirect: carrying the effects out does the right thing.
+        effects
     }
 
-    /// Whether an effect is the room asking for a replaced socket to be told so.
-    fn is_superseded(effect: &Effect) -> bool {
-        matches!(
-            effect,
-            Effect::ToMember(_, frame)
-                if matches!(
-                    frame.as_ref(),
-                    ServerFrame::Rejected { reason: proto::frames::Rejection::Superseded }
-                )
-        )
-    }
 
     // ---- frames -----------------------------------------------------------------------
 
@@ -301,9 +272,9 @@ impl Task {
                 );
                 Vec::new()
             }
-            // `core` has no way to rename a member, so this cannot be carried out. See the
-            // report in the crate documentation.
-            ClientFrame::SetName { .. } => Vec::new(),
+            ClientFrame::SetName { name } => self.room.set_name(&who, &name, now),
+            // Anybody may name the room, because there is nobody who may not.
+            ClientFrame::SetRoomName { name } => self.room.set_room_name(&name, now),
             ClientFrame::AddEntries { entries } => {
                 let minted = entries.into_iter().map(|e| (ids::entry(), e)).collect();
                 self.room.add_entries(&who, minted, now)
@@ -337,8 +308,14 @@ impl Task {
                 self.room.set_manual_offset(&who, &entry, offset, now)
             }
             ClientFrame::Heartbeat {
-                epoch, is_playing, ..
-            } => self.room.heartbeat(&who, epoch, is_playing, now),
+                epoch,
+                entry,
+                position,
+                is_playing,
+                ..
+            } => self
+                .room
+                .heartbeat(&who, epoch, &entry, position, is_playing, now),
             ClientFrame::Report(metrics) => self.room.report(&who, metrics, now),
             ClientFrame::Buffering { .. } => self.room.buffering(&who, true, now),
             ClientFrame::Ready { .. } => self.room.buffering(&who, false, now),
@@ -462,6 +439,11 @@ impl Task {
                     Effect::Broadcast(frame) => self.to_everybody(&frame),
                     Effect::ToMember(who, frame) => self.to_member(&who, &frame),
                     Effect::ToAgent(who, frame) => self.to_agent(&who, &frame),
+                    Effect::ToAttachment(at, frame) => {
+                        self.to_attachment(at, &frame);
+                        // Dropping its sender closes the socket once what is queued has gone.
+                        self.outboxes.remove(&at);
+                    }
                     Effect::Correlate { entry, member } => self.correlate(&entry, &member),
                     Effect::Wipe => over = true,
                 }

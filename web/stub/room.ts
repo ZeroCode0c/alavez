@@ -101,6 +101,9 @@ export class StubRoom {
     private nextAttachment = 1;
     private nextEntry = 1;
     private picked = 0;
+
+    /** What somebody called the room, or nothing. Anybody may set it and anybody may clear it. */
+    private name: string | null = null;
     private firstMember: MemberId | null = null;
     private closedAt: number | null = null;
     private abandonedSince: number | null = null;
@@ -156,6 +159,12 @@ export class StubRoom {
             case 'SetName':
                 this.rename(conn, String(data['Name']));
                 return;
+            case 'SetRoomName': {
+                const wanted = String(data['Name']).trim();
+                this.name = wanted === '' ? null : wanted;
+                this.broadcast({ Type: 'Snapshot', Data: { Snapshot: this.snapshot() } });
+                return;
+            }
             case 'PickFiles':
                 this.relayPick(conn);
                 return;
@@ -336,6 +345,7 @@ export class StubRoom {
     public snapshot(): RoomSnapshot {
         return {
             Room: this.id,
+            Name: this.name,
             Members: [...this.members.values()].map((m) => this.wireMember(m)),
             Entries: [...this.order],
             Details: this.order

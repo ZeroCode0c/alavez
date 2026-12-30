@@ -23,6 +23,10 @@ export interface BarProps {
 export const Bar = ({ snapshot, me, inviteUrl, asking, speaker, actions }: BarProps) => {
     const { t } = speaker;
     const [editing, setEditing] = useState(asking);
+    // The room's own name, which anybody may set and anybody may clear. Separate state from
+    // the member's name above: they are two different things that happen to look alike.
+    const [titling, setTitling] = useState(false);
+    const [title, setTitle] = useState('');
     const [draft, setDraft] = useState(me?.Name ?? '');
     const [copied, setCopied] = useState(false);
 
@@ -58,7 +62,44 @@ export const Bar = ({ snapshot, me, inviteUrl, asking, speaker, actions }: BarPr
     return (
         <header class="bar">
             <div class="bar__who">
-                <h1 class="bar__title">{t('room.heading', { room: snapshot.Room })}</h1>
+                {titling ? (
+                    <form
+                        class="name-form"
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            actions.renameRoom(title.trim());
+                            setTitling(false);
+                        }}
+                    >
+                        <input
+                            class="name-form__field"
+                            type="text"
+                            value={title}
+                            placeholder={t('room.name.prompt')}
+                            autoFocus
+                            onInput={(event) =>
+                                setTitle((event.target as HTMLInputElement).value)
+                            }
+                        />
+                        <button type="submit" class="chip">
+                            {t('name.save')}
+                        </button>
+                    </form>
+                ) : (
+                    <h1 class="bar__title">
+                        <button
+                            type="button"
+                            class="bar__rename"
+                            title={t('room.name.edit')}
+                            onClick={() => {
+                                setTitle(snapshot.Name ?? '');
+                                setTitling(true);
+                            }}
+                        >
+                            {snapshot.Name ?? t('room.heading', { room: snapshot.Room })}
+                        </button>
+                    </h1>
+                )}
                 <span class="bar__count">{t('room.members', { count: snapshot.Members.length })}</span>
             </div>
             <div class="bar__actions">
@@ -94,7 +135,7 @@ export const Bar = ({ snapshot, me, inviteUrl, asking, speaker, actions }: BarPr
                             {initialOf(me?.Name ?? '')}
                         </span>
                         <span>{me?.Name ?? ''}</span>
-                        <span class="chip__hint">{t('room.name.edit')}</span>
+                        <span class="chip__hint">{t('name.edit')}</span>
                     </button>
                 )}
 

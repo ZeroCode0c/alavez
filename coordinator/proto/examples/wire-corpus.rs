@@ -24,6 +24,7 @@ fn snapshot() -> RoomSnapshot {
     let other = MemberId("m-2".to_string());
     RoomSnapshot {
         room: "r-4k7m2".to_string().into(),
+        name: Some("Noche de cine".to_string()),
         members: vec![
             MemberInfo {
                 id: me.clone(),
@@ -143,6 +144,14 @@ fn main() {
     );
     case(&mut out, "client", "Leave", &ClientFrame::Leave);
     case(&mut out, "client", "PickFiles", &ClientFrame::PickFiles);
+    case(
+        &mut out,
+        "client",
+        "SetRoomName",
+        &ClientFrame::SetRoomName {
+            name: "Noche de cine".to_string(),
+        },
+    );
     case(&mut out, "client", "Pong", &ClientFrame::Pong);
     case(&mut out, "client", "Resync", &ClientFrame::Resync);
     case(

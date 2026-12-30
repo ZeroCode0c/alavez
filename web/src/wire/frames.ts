@@ -60,6 +60,7 @@ export type ClientFrame =
     | { readonly Type: 'Resync' }
     | { readonly Type: 'PickFiles' }
     | { readonly Type: 'SetName'; readonly Data: { readonly Name: string } }
+    | { readonly Type: 'SetRoomName'; readonly Data: { readonly Name: string } }
     | { readonly Type: 'AddEntries'; readonly Data: { readonly Entries: readonly NewEntry[] } }
     | { readonly Type: 'RemoveEntry'; readonly Data: { readonly Entry: EntryId } }
     | { readonly Type: 'MoveEntry'; readonly Data: { readonly Entry: EntryId; readonly To: number } }

@@ -56,6 +56,7 @@ const HAND_WRITTEN: Readonly<Record<string, ClientFrame>> = {
     Pong: { Type: 'Pong' },
     Resync: { Type: 'Resync' },
     PickFiles: { Type: 'PickFiles' },
+    SetRoomName: { Type: 'SetRoomName', Data: { Name: 'Noche de cine' } },
     TimeRequest: { Type: 'TimeRequest', Data: { Sent: 1_767_000_000_000 } },
     SetName: { Type: 'SetName', Data: { Name: 'Lucía' } },
     AddEntries: {

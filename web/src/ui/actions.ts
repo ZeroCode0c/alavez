@@ -24,6 +24,8 @@ export interface Actions {
     readonly say: (text: string) => void;
     /** Type over the name you were given. */
     readonly rename: (name: string) => void;
+    /** Names the room, or clears the name with an empty string. Anybody may do either. */
+    readonly renameRoom: (name: string) => void;
     /** Open this machine's own file dialog, through the agent. */
     readonly addVideos: () => void;
     /** Go, on purpose. Off the list at once. */

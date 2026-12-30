@@ -53,6 +53,22 @@ use std::time::{Duration, Instant};
 /// to build. Past this the room plays on.
 pub const MAX_WAIT: Duration = Duration::from_secs(10);
 
+/// How far the room's own notion of the position may sit from the leader's measurement before
+/// the room moves onto the measurement.
+///
+/// Not a tolerance for players — each member has its own, from [`mod@crate::score`] — but a
+/// deadband for the room's clock. Every heartbeat disagrees by a little: the leader's reading
+/// is timestamped on its own clock and the room anchors to when the frame arrived, which costs
+/// up to half a round trip. A quarter of a second is well above that and well below anything a
+/// person notices.
+pub const RESYNC_THRESHOLD: ContentTicks = ContentTicks(250 * TICKS_PER_MS);
+
+/// The longest name the room will carry.
+///
+/// Not a rule about what a name may be — it may be anything — but a bound on what one member
+/// can make every other member's room render. Generous enough that nobody real runs into it.
+pub const MAX_NAME: usize = 64;
+
 /// How many chat lines the room keeps.
 ///
 /// A room is not an archive, and the snapshot is sent whole on every arrival.
@@ -71,6 +87,14 @@ pub enum Effect {
     Broadcast(Box<ServerFrame>),
     /// Send this to one member, on every connection they have.
     ToMember(MemberId, Box<ServerFrame>),
+    /// Send this to exactly one connection, named by its id.
+    ///
+    /// Needed for the one frame that is *about* a connection rather than about a person:
+    /// `Superseded` concerns the socket being replaced, and sending it to the member would
+    /// deliver "you were replaced" to the socket doing the replacing — which a client treats
+    /// as final, so reconnection would break outright. By the time it is sent the socket is no
+    /// longer among the member's attachments, so nothing else can reach it.
+    ToAttachment(AttachmentId, Box<ServerFrame>),
     /// Send this to one member's **agent** connection only, and to nothing else.
     ///
     /// Separate from `ToMember` because the agent is the only thing that touches files: a
@@ -259,6 +283,7 @@ pub struct Room {
     playlist: Vec<Entry>,
     playback: Playback,
     election: Election,
+    name: Option<String>,
     chat: VecDeque<ChatLine>,
     metrics: BTreeMap<MemberId, Metrics>,
     buffering: BTreeMap<MemberId, bool>,
@@ -276,6 +301,7 @@ impl Room {
             roster: Roster::new(now),
             playlist: Vec::new(),
             playback: Playback::Idle,
+            name: None,
             election: Election::new(),
             chat: VecDeque::new(),
             metrics: BTreeMap::new(),
@@ -352,19 +378,19 @@ impl Room {
 
         let mut effects = Vec::new();
         if let Some(stale) = displaced {
-            effects.push(Effect::ToMember(
-                who.clone(),
+            effects.push(Effect::ToAttachment(
+                stale,
                 Box::new(ServerFrame::Rejected {
                     reason: proto::frames::Rejection::Superseded,
                 }),
             ));
-            let _ = stale;
         }
         match arrival {
             Arrival::Joined => self.narrate("room.memberJoined", Some(who.clone()), now),
             Arrival::Returned => self.narrate("room.memberReturned", Some(who.clone()), now),
             Arrival::Attached => {}
         }
+        effects.extend(self.member_changed(&who));
         effects.extend(self.settle(now));
         (who, arrival, effects)
     }
@@ -394,7 +420,9 @@ impl Room {
             self.buffering.insert(who.clone(), false);
             self.narrate("room.memberAbandoned", Some(who.clone()), now);
         }
-        self.settle(now)
+        let mut effects: Vec<Effect> = self.member_changed(&who).into_iter().collect();
+        effects.extend(self.settle(now));
+        effects
     }
 
     // ---- the playlist -----------------------------------------------------------------
@@ -701,8 +729,9 @@ impl Room {
     /// A buffering member makes the room wait, but only up to [`MAX_WAIT`].
     pub fn buffering(&mut self, who: &MemberId, filling: bool, now: Instant) -> Vec<Effect> {
         self.buffering.insert(who.clone(), filling);
+        let changed: Vec<Effect> = self.member_changed(who).into_iter().collect();
         if !filling {
-            return self.settle(now);
+            return changed.into_iter().chain(self.settle(now)).collect();
         }
         let Playback::Playing { entry, .. } = self.playback.clone() else {
             return self.settle(now);
@@ -731,7 +760,9 @@ impl Room {
             return Vec::new();
         }
         self.metrics.insert(who.clone(), metrics);
-        self.settle(now)
+        let mut effects: Vec<Effect> = self.member_changed(who).into_iter().collect();
+        effects.extend(self.settle(now));
+        effects
     }
 
     /// Takes a heartbeat, which only counts from the leader and only at the current epoch.
@@ -739,6 +770,8 @@ impl Room {
         &mut self,
         who: &MemberId,
         epoch: proto::ids::Epoch,
+        entry: &EntryId,
+        position: ContentTicks,
         is_playing: bool,
         now: Instant,
     ) -> Vec<Effect> {
@@ -752,7 +785,67 @@ impl Room {
         }
         let playing = self.playback.playing();
         self.election.record_heartbeat(who, is_playing, playing, now);
-        self.settle(now)
+
+        let mut effects = self.reanchor(who, entry, position, now);
+        effects.extend(self.settle(now));
+        effects
+    }
+
+    /// Moves the room's clock onto the leader's measured position, when they have drifted apart.
+    ///
+    /// This is what makes the leader the **timing reference** rather than merely the first
+    /// member elected. The room's own position is an extrapolation from where playback started;
+    /// the leader's is a reading off a real player that has been decoding a real file. When they
+    /// disagree, the measurement wins — *measure, never predict* — and the room says so with a
+    /// `Sync` so everybody else corrects too.
+    ///
+    /// Three conditions, each of which is a bug if dropped:
+    ///
+    /// - **Only the leader.** Anybody else's position is their own problem to fix against the
+    ///   room, not the room's to adopt.
+    /// - **Only for the entry the room is playing.** A heartbeat about something else is from a
+    ///   player that has not caught up with a change yet, and following it would drag the room
+    ///   onto a film it had left.
+    /// - **Only past [`RESYNC_THRESHOLD`].** Every heartbeat disagrees a little, because `at` is
+    ///   on the leader's clock and this is anchored to when the frame arrived, which costs up to
+    ///   half a round trip. Re-anchoring on every heartbeat would make that jitter the clock.
+    fn reanchor(
+        &mut self,
+        who: &MemberId,
+        entry: &EntryId,
+        position: ContentTicks,
+        now: Instant,
+    ) -> Vec<Effect> {
+        if self.election.leader() != Some(who) {
+            return Vec::new();
+        }
+        let Playback::Playing { entry: current, .. } = self.playback.clone() else {
+            return Vec::new();
+        };
+        if &current != entry {
+            return Vec::new();
+        }
+        let Some(derived) = self.playback.position(now) else {
+            return Vec::new();
+        };
+
+        let apart = (position.0 - derived.0).abs();
+        if apart <= RESYNC_THRESHOLD.0 {
+            return Vec::new();
+        }
+
+        self.playback = Playback::Playing {
+            entry: current.clone(),
+            from: position,
+            since: now,
+        };
+        vec![Effect::Broadcast(Box::new(ServerFrame::Act(
+            proto::frames::Command::Sync {
+                entry: current,
+                position,
+                at: self.wire(now),
+            },
+        )))]
     }
 
     /// Takes a line of chat.
@@ -784,6 +877,60 @@ impl Room {
             at: self.wire(now),
         };
         self.push_chat(line);
+    }
+
+    /// Changes what somebody calls themselves.
+    ///
+    /// Anybody may, to themselves, at any time, and nobody may to anybody else — not because a
+    /// permission says so but because the frame only ever arrives on that member's own
+    /// connection. The name means nothing and proves nothing, so the only thing done to it is
+    /// bounding it: trimmed, and refused when that leaves nothing, because an empty name is a
+    /// member the room cannot draw.
+    pub fn set_name(&mut self, who: &MemberId, name: &str, now: Instant) -> Vec<Effect> {
+        let trimmed: String = name.trim().chars().take(MAX_NAME).collect();
+        if trimmed.is_empty() {
+            return Vec::new();
+        }
+        let Some(member) = self.roster.get_mut(who) else {
+            return Vec::new();
+        };
+        if member.name() == trimmed {
+            return Vec::new();
+        }
+        member.rename(trimmed);
+
+        let mut effects: Vec<Effect> = self.member_changed(who).into_iter().collect();
+        effects.extend(self.settle(now));
+        effects
+    }
+
+    /// Names the room, or takes its name away.
+    ///
+    /// Anybody may, because there is nobody who may not — the room has no owner and this is not
+    /// a setting, it is a note on the door. An empty name is not a refusal but an erasure: the
+    /// room goes back to having none, and clients go back to naming it after its id.
+    pub fn set_room_name(&mut self, name: &str, now: Instant) -> Vec<Effect> {
+        let trimmed: String = name.trim().chars().take(MAX_NAME).collect();
+        let next = if trimmed.is_empty() { None } else { Some(trimmed) };
+        if next == self.name {
+            return Vec::new();
+        }
+        self.name = next;
+        vec![Effect::Broadcast(Box::new(ServerFrame::Snapshot {
+            snapshot: Box::new(self.snapshot(now)),
+        }))]
+    }
+
+    /// Says that one member's visible state changed, so the room need not wait for a snapshot.
+    ///
+    /// Without this nothing but the five-second snapshot ever reports a rename, an arrival or
+    /// somebody dropping out, which makes the room feel broken in exactly the moments when
+    /// somebody is watching it to see whether it works.
+    fn member_changed(&self, who: &MemberId) -> Option<Effect> {
+        let info = self.member_infos().into_iter().find(|m| &m.id == who)?;
+        Some(Effect::Broadcast(Box::new(ServerFrame::MemberChanged {
+            member: Box::new(info),
+        })))
     }
 
     /// Relays a request for the file dialog to this member's own agent.
@@ -975,6 +1122,7 @@ impl Room {
 
         RoomSnapshot {
             room: self.id.clone(),
+            name: self.name.clone(),
             members: self.member_infos(),
             entries: self.order(),
             details: self.details(),

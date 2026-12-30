@@ -48,6 +48,7 @@
   "member.sittingOut": "se salta ésta",
   "member.synced": "sincronizado",
   "member.you": "{name} · tú",
+  "name.edit": "editar",
   "name.label": "Tu nombre",
   "name.prompt": "¿Cómo te llamamos?",
   "name.save": "Listo",
@@ -97,5 +98,6 @@
     "one": "{count} en la sala",
     "other": "{count} en la sala"
   },
-  "room.name.edit": "editar"
+  "room.name.edit": "renombrar la sala",
+  "room.name.prompt": "ponle nombre a la sala (opcional)"
 }

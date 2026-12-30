@@ -58,6 +58,9 @@ export const App = ({ token }: AppProps) => {
                 link.send({ Type: 'MoveEntry', Data: { Entry: entry, To: Math.max(0, to) } }),
             say: (text: string) => link.send({ Type: 'Say', Data: { Text: text } }),
             rename: (name: string) => link.send({ Type: 'SetName', Data: { Name: name } }),
+            // No owner to ask: anybody names the room and anybody clears it.
+            renameRoom: (name: string) =>
+                link.send({ Type: 'SetRoomName', Data: { Name: name } }),
             // The coordinator relays this to this member's own agent and to nobody else;
             // the agent owns the dialog and answers with AddEntries. The button is disabled
             // when there is no agent to ask, so there is no failure to report here.

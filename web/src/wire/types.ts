@@ -114,6 +114,8 @@ export interface ChatLine {
 /** Everything a client needs to draw a room, and the whole of what it is told on arrival. */
 export interface RoomSnapshot {
     readonly Room: RoomId;
+    /** What somebody called the room, or null when nobody has. */
+    readonly Name: string | null;
     readonly Members: readonly MemberInfo[];
     readonly Entries: readonly EntryId[];
     readonly Details: readonly EntryInfo[];

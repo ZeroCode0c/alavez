@@ -188,6 +188,15 @@ pub enum ClientFrame {
         /// The new one.
         name: String,
     },
+    /// Giving the room a name, or taking it away again.
+    ///
+    /// Anybody may, at any time, because there is nobody who may not. It is the one piece of
+    /// text in a room that is not about one person, and it is optional: a room with no name is
+    /// a room, and clients name it after its id instead of asking.
+    SetRoomName {
+        /// What to call it. Empty takes the name away.
+        name: String,
+    },
     /// Adding files to the playlist. Anybody may.
     AddEntries {
         /// What they picked.

@@ -131,6 +131,7 @@ fn a_snapshot_round_trips_whole() {
     let me = MemberId("m-1".to_string());
     let snapshot = RoomSnapshot {
         room: "r-4k7m2".to_string().into(),
+        name: Some("Noche de cine".to_string()),
         members: vec![MemberInfo {
             id: me.clone(),
             name: "Marco".to_string(),
@@ -296,4 +297,31 @@ fn narration_names_its_subject_and_a_members_line_does_not() {
     };
     assert_eq!(to_value(&forged)["From"], json!("m-9"));
     assert_eq!(to_value(&forged)["About"], json!(null));
+}
+
+/// A room with no name says so with a null, not with an empty string.
+///
+/// The difference matters to a client: `null` means *nobody named it*, and the client falls
+/// back to the id. An empty string would be a name that renders as nothing.
+#[test]
+fn an_unnamed_room_is_null_and_naming_it_is_a_plain_frame() {
+    let snapshot = RoomSnapshot {
+        room: "r-1".to_string().into(),
+        name: None,
+        members: vec![],
+        entries: vec![],
+        details: vec![],
+        leader: None,
+        playback: Playback::Idle,
+        chat: vec![],
+        now: WireTime(1_767_000_000_000),
+    };
+    assert_eq!(to_value(&snapshot)["Name"], json!(null));
+
+    assert_eq!(
+        to_value(&ClientFrame::SetRoomName {
+            name: "Noche de cine".to_string()
+        }),
+        json!({ "Type": "SetRoomName", "Data": { "Name": "Noche de cine" } })
+    );
 }

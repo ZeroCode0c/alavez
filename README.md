@@ -10,13 +10,11 @@
 streaming, no accounts: the room keeps everyone's player on the same frame, even when your
 copies are different rips at different frame rates.
 
-> **Status: early. Nothing runs end to end yet.** The design is settled
-> ([philosophy](PHILOSOPHY.md), [coordinator](docs/coordinator.md)). The coordinator's
-> decisions — rooms, membership, the playlist, playback, alignment state, the election — are
-> written and tested, and so is the audio correlator ported from the fork this replaces. What
-> is missing is everything that touches the outside world: no sockets, no mpv, no room to
-> open. There is no release and no binary. Watch the changelog if you want to know when that
-> changes.
+> **Status: early, but it runs.** Two agents, two mpv and a coordinator have been driven
+> end to end on one machine: two different rips lined up by audio alone (offset −1 ms, scale
+> 1.0000) and stayed 5–67 ms apart through play, seek, pause and resume. What has never been
+> exercised is the room in a browser against several real machines, and there is still no
+> release and no binary — install it from this repository. Watch the changelog.
 
 - **Your file, your player.** Each person plays their own copy from their own disk in mpv.
   The network carries timing and a few kilobytes of audio fingerprints — never video.
@@ -49,6 +47,11 @@ nix run github:ZeroCode0c/alavez
 # The local half: the files, mpv, and nothing it decides.
 nix run github:ZeroCode0c/alavez#agent -- watch <invite link> --file <your copy>
 ```
+
+**Where the first link comes from.** Open the coordinator's own address —
+`http://127.0.0.1:8347` by default — and press *Make a room*. The address it sends you to is
+the invitation: give it to the people you are watching with, and point each agent at it.
+Joining is that link and nothing else; there is no second thing to set up.
 
 On NixOS, as a service:
 

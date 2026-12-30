@@ -11,8 +11,21 @@ import { Room } from './ui/Room.js';
 import { RoomLink, browserSocket, wireUrl, type LinkState } from './room/connection.js';
 import { chooseLanguage, speakerFor } from './i18n/index.js';
 import { roomPath, tokenFromPath } from './room/identity.js';
+import { startRoom, type Ask, type NotMade } from './room/start.js';
 import type { Actions } from './ui/actions.js';
 import type { EntryId, RoomToken } from './wire/ids.js';
+
+/** Where the page goes once there is a room to go to. A parameter so a test needs no browser. */
+const assign = (path: string): void => {
+    location.assign(path);
+};
+
+export interface NotARoomProps {
+    /** How to ask for a room. The real one is `fetch`. */
+    readonly ask?: Ask;
+    /** Where to go with the link it hands back. */
+    readonly go?: (path: string) => void;
+}
 
 export interface AppProps {
     /** The bearer of the room, out of the address bar. */
@@ -81,15 +94,47 @@ export const App = ({ token }: AppProps) => {
     );
 };
 
-/** A page that is not a room. A room is a link somebody sent you, and there is nothing to type. */
-export const NotARoom = () => {
+/**
+ * A page that is not a room, which is where somebody who installed this lands.
+ *
+ * Joining a room is a link and nothing else -- there is still nothing to type here. But the
+ * first link has to be made, and for a while nothing in this program made one: `POST
+ * /api/rooms` had no caller anywhere, so a coordinator's own front page was a dead end and the
+ * only way in was `curl`. This is that button, and it is the only one: what it hands back is
+ * an ordinary invite link, so the second person's way in is unchanged.
+ */
+export const NotARoom = ({ ask = fetch.bind(globalThis), go = assign }: NotARoomProps = {}) => {
     const speaker = useMemo(
         () => speakerFor(chooseLanguage(navigator.languages ?? [navigator.language])),
         [],
     );
+    const [making, setMaking] = useState(false);
+    const [why, setWhy] = useState<NotMade | null>(null);
+
+    const make = async () => {
+        setMaking(true);
+        setWhy(null);
+        const started = await startRoom(ask);
+        // Left true on success: the page is on its way out, and a button that comes back to
+        // life for the instant before it does is a second room waiting to be made by mistake.
+        if (started.ok) go(started.path);
+        else {
+            setWhy(started.why);
+            setMaking(false);
+        }
+    };
+
     return (
         <div class="closed">
             <p>{speaker.t('link.noToken')}</p>
+            <button type="button" class="chip" disabled={making} onClick={() => void make()}>
+                {speaker.t(making ? 'link.making' : 'link.make')}
+            </button>
+            {why !== null && (
+                <p class="closed__why" role="alert">
+                    {speaker.t(`link.make.${why}`)}
+                </p>
+            )}
         </div>
     );
 };

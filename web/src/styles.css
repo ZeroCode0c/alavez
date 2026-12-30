@@ -693,6 +693,14 @@ input:focus-visible {
     white-space: nowrap;
 }
 
+/* Why a room was not made. Said under the button that tried, not in its place: all three
+   reasons are worth trying again, so the button stays the thing to press. Amber rather than
+   red for the same reason -- in this room red is reserved for "only you have it". */
+.closed__why {
+    margin: 0;
+    color: var(--them);
+}
+
 .closed {
     margin: 18vh auto;
     max-width: 460px;

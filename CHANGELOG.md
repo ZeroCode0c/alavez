@@ -29,6 +29,16 @@ All notable changes to this project are documented here. The format follows
   It decides nothing: it never pauses the room, never waits for anybody and never picks what
   plays.
 
+### Fixed
+
+- **A room can be made without `curl`.** `POST /api/rooms` was described as the one button
+  that makes a room, was rate-limited and was tested -- and had no caller anywhere: not in
+  the room, not in the agent, not in the README. So a coordinator you had just installed
+  answered its own front page with "this page is not a room" and left you there, with no way
+  in. That page now has one button, which makes a room and goes to it; a refusal says which
+  of the three it was (too often, this coordinator is full, nothing answered) and lets you
+  press again. Joining is unchanged: what the button hands back is an ordinary invite link.
+
 ### Notes
 
 - **It has been run end to end**, as four real processes rather than a test harness: one

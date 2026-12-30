@@ -276,6 +276,12 @@ The whole guest subsystem exists because Jellyfin had accounts and a library to 
 
 - A room has an id and a **room token**. Anyone holding it is a member; that is all an invite link
   carries, and that is the whole of the model.
+- **The first link is made by a button on the coordinator's own front page**, which is the one
+  page that is not a room. Joining is a link somebody sent you and there is nothing to type —
+  but that was once true of starting as well, and it should not have been: for a while nothing
+  called `POST /api/rooms`, so a fresh coordinator's front page was a dead end and the only way
+  in was `curl`. One button is the whole of the fix; what it hands back is an ordinary invite
+  link, so nobody's second way in changed.
 - **There is no owner and no second token.** Everybody can add, reorder, remove, play, pause and
   invite. Open issue #4 ("no way to remove somebody from a group") is answered by there being
   nobody with the authority to: you leave a room, you are not removed from it.

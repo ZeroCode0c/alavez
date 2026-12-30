@@ -10,13 +10,12 @@
 servidor, sin streaming y sin cuentas: la sala mantiene a todos en el mismo fotograma,
 incluso cuando vuestras copias son rips distintos a distintos fotogramas por segundo.
 
-> **Estado: temprano. Todavía no funciona de extremo a extremo.** El diseño está cerrado
-> ([filosofía](PHILOSOPHY.es.md), [coordinador](docs/coordinator.md)). Las decisiones del
-> coordinador —salas, membresía, playlist, reproducción, estado de alineación y elección de
-> líder— están escritas y probadas, igual que el correlador de audio portado del fork al que
-> sustituye. Falta todo lo que toca el mundo exterior: ni sockets, ni mpv, ni sala que abrir.
-> No hay versión publicada ni binario. Mira el changelog si quieres enterarte de cuándo cambia
-> eso.
+> **Estado: temprano, pero funciona.** Dos agentes, dos mpv y un coordinador se han movido
+> de extremo a extremo en una sola máquina: dos rips distintos encajaron solo por el audio
+> (desfase −1 ms, escala 1.0000) y se mantuvieron a 5–67 ms a lo largo de reproducir, saltar,
+> pausar y seguir. Lo que no se ha probado nunca es la sala en un navegador contra varias
+> máquinas de verdad, y sigue sin haber versión publicada ni binario: se instala desde este
+> repositorio. Mira el changelog.
 
 - **Tu archivo, tu reproductor.** Cada quien reproduce su copia desde su disco en mpv. La
   red lleva tiempo y unos kilobytes de huellas de audio; nunca vídeo.
@@ -52,6 +51,11 @@ nix run github:ZeroCode0c/alavez
 # La mitad local: los archivos, mpv, y nada que decida.
 nix run github:ZeroCode0c/alavez#agent -- watch <enlace> --file <tu copia>
 ```
+
+**De dónde sale el primer enlace.** Abre la dirección del propio coordinador —
+`http://127.0.0.1:8347` por defecto— y pulsa *Crear una sala*. La dirección a la que te lleva
+es la invitación: pásasela a quienes vais a ver la película y apunta ahí el agente de cada
+quien. Entrar es ese enlace y nada más; no hay una segunda cosa que configurar.
 
 En NixOS, como servicio:
 

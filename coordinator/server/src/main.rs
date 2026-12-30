@@ -1,7 +1,46 @@
-//! The coordinator: one task per room, one connection per member, no media.
+//! The coordinator, as a command.
 //!
-//! Nothing is wired up yet. See `docs/coordinator.md` for the shape this will take.
+//! It opens one port, holds rooms in memory, serves the built room beside them, and never opens
+//! a media file. A room is a link and the link is the whole of membership, so read
+//! [`SECURITY.md`](../../../SECURITY.md) before binding it to an address a stranger can reach.
 
-fn main() {
-    println!("alavez coordinator: not implemented yet, see docs/coordinator.md");
+use alavez_server::config::{Config, Intent, USAGE};
+
+#[tokio::main]
+async fn main() -> std::process::ExitCode {
+    let intent = match Config::parse(std::env::args().skip(1)) {
+        Ok(intent) => intent,
+        Err(complaint) => {
+            eprintln!("alavez: {complaint}\n\n{USAGE}");
+            return std::process::ExitCode::from(2);
+        }
+    };
+
+    let Intent::Serve(config) = intent else {
+        print!("{USAGE}");
+        return std::process::ExitCode::SUCCESS;
+    };
+
+    if !config.web.is_dir() {
+        eprintln!(
+            "alavez: {} is not a directory, so there is no room to serve; \
+             the endpoints work regardless",
+            config.web.display()
+        );
+    }
+
+    let listening = match alavez_server::listen(*config).await {
+        Ok(listening) => listening,
+        Err(why) => {
+            eprintln!("alavez: cannot listen: {why}");
+            return std::process::ExitCode::FAILURE;
+        }
+    };
+
+    eprintln!("alavez: listening on http://{}", listening.address);
+    if let Err(why) = listening.serve().await {
+        eprintln!("alavez: stopped: {why}");
+        return std::process::ExitCode::FAILURE;
+    }
+    std::process::ExitCode::SUCCESS
 }

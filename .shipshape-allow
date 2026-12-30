@@ -1,0 +1,8 @@
+# Reviewed exceptions. Each says why, and each was checked by hand.
+
+# npm records its own version and its dependencies' in these files ("npm": "10.27.2" and the
+# like). The private-IP check reads a three-part version number as a 10.x.x.x address. These
+# are version numbers, not hosts: there is no network, machine or address of the author's
+# anywhere in this repository.
+web/package.json:10.*
+web/package-lock.json:10.*

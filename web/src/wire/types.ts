@@ -77,6 +77,14 @@ export interface Holder {
      * which `SECURITY.md` says out loud.
      */
     readonly Path: string;
+    /**
+     * The shift this member set by hand, if they set one.
+     *
+     * Their standing opinion about their own copy: no measurement overrules it. It is here so
+     * a page can show the nudge it is about to change — before this travelled, the only place
+     * to set one was mpv's own window with `Alt`-arrows.
+     */
+    readonly Manual: ContentTicks | null;
 }
 
 /** One playlist entry, with availability as the raw facts rather than as a colour. */

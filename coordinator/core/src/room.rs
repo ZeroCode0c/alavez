@@ -176,6 +176,7 @@ impl Entry {
                 holding: held.state.to_wire(),
                 map: held.state.map(),
                 path: held.path.clone(),
+                manual: held.manual,
             })
             .collect();
         holders.sort_by(|a, b| a.member.cmp(&b.member));

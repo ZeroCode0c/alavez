@@ -113,5 +113,11 @@
     "other": "{count} in the room"
   },
   "room.name.edit": "rename the room",
-  "room.name.prompt": "name this room (optional)"
+  "room.name.prompt": "name this room (optional)",
+  "playlist.nudgeBack": "Shift your copy of “{title}” 100 ms earlier",
+  "playlist.nudgeOn": "Shift your copy of “{title}” 100 ms later",
+  "playlist.nudgeClear": "Forget the shift on “{title}”",
+  "playlist.nudgeReset": "reset",
+  "playlist.nudgeNone": "in step",
+  "playlist.nudgeBy": "{ms} ms"
 }

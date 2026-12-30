@@ -8,7 +8,7 @@
 import { Frame } from './NowPlaying.js';
 import { PlayIcon, PlusIcon } from './icons.js';
 import { clockText } from '../room/playback.js';
-import { canPlay, describeAvailability, matchedCopy } from '../room/availability.js';
+import { canPlay, describeAvailability, matchedCopy, nudgedBy, shiftText } from '../room/availability.js';
 import { agentLink } from '../room/agent-link.js';
 import type { Actions } from './actions.js';
 import type { Speaker } from '../i18n/index.js';
@@ -184,6 +184,46 @@ const Row = ({ entry, index, last, members, me, playing, hasAgent, speaker, acti
                     </span>
                 )}
             </div>
+
+            {/*
+             * Your own shift, in the row about your own copy. The audio correlator is good
+             * and not perfect, and a copy that sits a tenth of a second out is a thing only
+             * the person watching can judge. It used to be judgeable only from mpv's own
+             * window, with Alt-arrows — no use at all to somebody reading the room on another
+             * screen, and invisible to anybody who never learnt the keys. Yours alone: nobody
+             * else's picture moves.
+             */}
+            {copy.holding !== null && canPlay(copy.holding) ? (
+                <div class="entry__nudge">
+                    <button
+                        type="button"
+                        class="tiny"
+                        aria-label={t('playlist.nudgeBack', { title: entry.Title })}
+                        onClick={() => actions.nudge(entry.Id, nudgedBy(copy.manual) - 100)}
+                    >
+                        −100 ms
+                    </button>
+                    <span class="entry__nudge-now">{shiftText(copy.manual, t)}</span>
+                    <button
+                        type="button"
+                        class="tiny"
+                        aria-label={t('playlist.nudgeOn', { title: entry.Title })}
+                        onClick={() => actions.nudge(entry.Id, nudgedBy(copy.manual) + 100)}
+                    >
+                        +100 ms
+                    </button>
+                    {copy.manual === null || copy.manual === 0 ? null : (
+                        <button
+                            type="button"
+                            class="tiny"
+                            aria-label={t('playlist.nudgeClear', { title: entry.Title })}
+                            onClick={() => actions.nudge(entry.Id, 0)}
+                        >
+                            {t('playlist.nudgeReset')}
+                        </button>
+                    )}
+                </div>
+            ) : null}
 
             <div class="entry__availability">
                 <span class="entry__headline">{say(availability.headline)}</span>

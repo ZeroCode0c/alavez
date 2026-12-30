@@ -269,7 +269,7 @@ export async function startStub(options: StubOptions = {}): Promise<Stub> {
             return;
         }
         const path = holder.Path;
-        setHolder(entryId, { Member: member, Holding: 'Aligning', Map: null, Path: path });
+        setHolder(entryId, { Member: member, Holding: 'Aligning', Map: null, Path: path, Manual: null,});
         // `null` from the hook means measured and found nothing, which is a different thing
         // from there being no hook at all. `??` would quietly turn the first into the second.
         const found: SourceMap | null = options.align
@@ -292,11 +292,11 @@ export async function startStub(options: StubOptions = {}): Promise<Stub> {
                 const attempt = (attempts.get(key) ?? 0) + 1;
                 attempts.set(key, attempt);
                 const holding: Holding = attempt >= MAX_ALIGNMENT_ATTEMPTS ? 'AlignmentFailed' : 'NeedsAlignment';
-                setHolder(entryId, { Member: member, Holding: holding, Map: null, Path: path });
+                setHolder(entryId, { Member: member, Holding: holding, Map: null, Path: path, Manual: null,});
                 return;
             }
             attempts.delete(sampleKey(member, entryId));
-            setHolder(entryId, { Member: member, Holding: 'Aligned', Map: found, Path: path });
+            setHolder(entryId, { Member: member, Holding: 'Aligned', Map: found, Path: path, Manual: null,});
         });
     };
 
@@ -457,7 +457,7 @@ export async function startStub(options: StubOptions = {}): Promise<Stub> {
                             AddedBy: member.id,
                             Alignable: false,
                             // Whoever brought it holds it, and their copy is the timeline.
-                            Holders: [{ Member: member.id, Holding: 'Exact', Map: null, Path: fresh.Path }],
+                            Holders: [{ Member: member.id, Holding: 'Exact', Map: null, Path: fresh.Path, Manual: null,}],
                         },
                     });
                     entries.push(id);
@@ -523,6 +523,7 @@ export async function startStub(options: StubOptions = {}): Promise<Stub> {
                     Holding: holding,
                     Map: same ? { Scale: 1, Offset: contentTicks(0) } : null,
                     Path: frame.Data.Path,
+                    Manual: null,
                 });
                 evaluateLeader();
                 // A copy that needs aligning on an entry that already has a track: the room
@@ -561,6 +562,8 @@ export async function startStub(options: StubOptions = {}): Promise<Stub> {
                     Holding: 'Aligned',
                     Map: { Scale: 1, Offset: frame.Data.Offset },
                     Path: existing.Path,
+                    // The stub keeps no shift of its own; the real coordinator does.
+                    Manual: null,
                 });
                 return;
             }

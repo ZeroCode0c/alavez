@@ -335,6 +335,7 @@
               "Holders": [
                 {
                   "Holding": "Exact",
+                  "Manual": null,
                   "Map": {
                     "Offset": 0,
                     "Scale": 1.0
@@ -355,6 +356,7 @@
               "Holders": [
                 {
                   "Holding": "Aligned",
+                  "Manual": null,
                   "Map": {
                     "Offset": -32500000,
                     "Scale": 1.0427093760427095
@@ -447,6 +449,7 @@
               "Holders": [
                 {
                   "Holding": "Exact",
+                  "Manual": null,
                   "Map": {
                     "Offset": 0,
                     "Scale": 1.0
@@ -467,6 +470,7 @@
               "Holders": [
                 {
                   "Holding": "Aligned",
+                  "Manual": null,
                   "Map": {
                     "Offset": -32500000,
                     "Scale": 1.0427093760427095
@@ -621,6 +625,7 @@
             "Holders": [
               {
                 "Holding": "Exact",
+                "Manual": null,
                 "Map": {
                   "Offset": 0,
                   "Scale": 1.0
@@ -641,6 +646,7 @@
             "Holders": [
               {
                 "Holding": "Aligned",
+                "Manual": null,
                 "Map": {
                   "Offset": -32500000,
                   "Scale": 1.0427093760427095
@@ -675,6 +681,7 @@
           "Holders": [
             {
               "Holding": "Exact",
+              "Manual": null,
               "Map": {
                 "Offset": 0,
                 "Scale": 1.0
@@ -700,6 +707,7 @@
         "Entry": "e1",
         "Holder": {
           "Holding": "NeedsAlignment",
+          "Manual": -2500000,
           "Map": null,
           "Member": "m-1",
           "Path": "/media/library/films/quiet-harbour.1080p.mkv"
@@ -992,6 +1000,7 @@
   {
     "json": {
       "Holding": "Aligned",
+      "Manual": null,
       "Map": {
         "Offset": -32500000,
         "Scale": 1.0

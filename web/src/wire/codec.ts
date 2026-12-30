@@ -104,6 +104,10 @@ const checkHolder = (v: unknown): void => {
         num(map, 'Scale', 'SourceMap');
         num(map, 'Offset', 'SourceMap');
     }
+    // A shift nobody set is an explicit null, never a missing key: "none" and "the
+    // coordinator forgot to say" are different things and a page must not have to guess.
+    const manual = field(v, 'Manual', 'Holder');
+    if (manual !== null) num(v, 'Manual', 'Holder');
 };
 
 const checkEntry = (v: unknown): void => {

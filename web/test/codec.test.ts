@@ -189,6 +189,9 @@ describe('what this room reads', () => {
             Holding: 'Aligned',
             Map: { Scale: 1.0, Offset: -32_500_000 },
             Path: '/srv/films/la-ciudad.mkv',
+            // Explicit, not absent: a shift nobody set is something the room knows, and a
+            // page that had to tell "none" from "the coordinator did not say" would guess.
+            Manual: null,
         });
     });
 });

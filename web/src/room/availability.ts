@@ -22,7 +22,7 @@
  * about something nobody has to act on.
  */
 
-import type { MemberId } from '../wire/ids.js';
+import { TICKS_PER_MS, type ContentTicks, type MemberId } from '../wire/ids.js';
 import type { EntryInfo, Holding, MemberInfo, SourceMap } from '../wire/types.js';
 
 /**
@@ -181,6 +181,8 @@ export interface MatchedCopy {
     readonly holding: Holding | null;
     /** Where your copy sits on the content timeline, once that has been measured. */
     readonly map: SourceMap | null;
+    /** The shift you set by hand, which no measurement overrules. `null` when you set none. */
+    readonly manual: ContentTicks | null;
 }
 
 /** What to show in the row's second line: your copy of this entry. */
@@ -191,7 +193,25 @@ export const matchedCopy = (entry: EntryInfo, me: MemberId | null): MatchedCopy 
         quickHash: entry.QuickHash,
         holding: mine?.Holding ?? null,
         map: mine?.Map ?? null,
+        manual: mine?.Manual ?? null,
     };
+};
+
+/** The shift as whole milliseconds, which is the unit a person nudges in. Unset is none. */
+export const nudgedBy = (manual: ContentTicks | null): number =>
+    manual === null ? 0 : Math.round(manual / TICKS_PER_MS);
+
+/**
+ * The shift, written out, including when there is none.
+ *
+ * Said even at zero, because a control with nothing beside it does not say what it does.
+ */
+export const shiftText = (
+    manual: ContentTicks | null,
+    t: (key: string, vars?: Record<string, string | number>) => string,
+): string => {
+    const ms = nudgedBy(manual);
+    return ms === 0 ? t('playlist.nudgeNone') : t('playlist.nudgeBy', { ms: ms > 0 ? `+${ms}` : ms });
 };
 
 /** The copy one member matched, for anywhere the room names somebody else's file. */

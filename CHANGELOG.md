@@ -56,6 +56,14 @@ All notable changes to this project are documented here. The format follows
   seconds, whichever is kinder, or one per cent once a frame-rate conversion is allowed for),
   and says which entry it might belong to. It does not decide: two episodes of the same length
   would be decided wrong, and that is written down as a test.
+- **Your own shift is in the room, not only in mpv.** The audio correlator is good and not
+  perfect, and a copy sitting a tenth of a second out is something only the person watching
+  can judge -- but the only way to say so was `Alt`-arrows over mpv's own window, no use to
+  anybody reading the room on another screen and invisible to anybody who never learnt the
+  keys. Each row where you have a playable copy now carries −100 ms / +100 ms and a reset,
+  showing the shift that is set. `Holder.Manual` travels so a page can show what it is about
+  to change; the frame sends an absolute shift, not a delta, so two tabs cannot each add
+  their own.
 - **The room says which kind of ending it was.** Idle with a playlist looks identical whether
   one film ended or the last one did, and a picture that stops without a word is the kind of
   silence a person reads as a fault. Two lines in the room's own voice, said at once rather

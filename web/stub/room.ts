@@ -283,7 +283,15 @@ export class StubRoom {
             Thumbnail: null,
             AddedBy: who,
             Alignable: false,
-            Holders: [{ Member: who, Holding: 'Exact', Map: { Scale: 1, Offset: contentTicks(0) }, Path: file.path }],
+            Holders: [
+                {
+                    Member: who,
+                    Holding: 'Exact',
+                    Map: { Scale: 1, Offset: contentTicks(0) },
+                    Path: file.path,
+                    Manual: null,
+                },
+            ],
         });
         this.order = [...this.order, id];
         this.playlistChanged();
@@ -446,6 +454,7 @@ export class StubRoom {
                         Member: who,
                         Holding: 'Exact',
                         Map: { Scale: 1, Offset: contentTicks(0) },
+                        Manual: null,
                         Path: String(raw['Path']),
                     },
                 ],
@@ -530,6 +539,7 @@ export class StubRoom {
             Member: conn.member,
             Holding: 'Exact',
             Map: { Scale: 1, Offset: contentTicks(0) },
+            Manual: null,
             Path: String(data.Path),
         };
         const holders = entry.Holders.some((h) => h.Member === holder.Member)
@@ -583,6 +593,7 @@ export class StubRoom {
                                   Holding: fixture.you.holding,
                                   Map: { Scale: 1, Offset: contentTicks(0) },
                                   Path: fixture.you.path,
+                                  Manual: null,
                               },
                           ],
             };
@@ -629,6 +640,7 @@ export class StubRoom {
                           ? { Scale: 25 / 23.976, Offset: contentTicks(-32_500_000) }
                           : null,
                 Path: h.path,
+                Manual: null,
             })),
         };
     }

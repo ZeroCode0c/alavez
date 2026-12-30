@@ -31,6 +31,7 @@ const holder = (over: Partial<Holder> = {}): Holder => ({
     Holding: 'Exact',
     Map: null,
     Path: '/media/films/one.mkv',
+    Manual: null,
     ...over,
 });
 

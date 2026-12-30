@@ -37,6 +37,15 @@ export interface Actions {
      * it existed, the only way to say it was `give <n> <path>` at the agent's terminal.
      */
     readonly claimCopy: (entry: EntryId) => void;
+    /**
+     * Shift your own copy of an entry, in whole milliseconds, absolute and not a delta.
+     *
+     * Yours alone: it changes where *your* player sits on the room's timeline and nobody
+     * else's picture moves. It outlives every measurement, which is the point -- it is your
+     * standing opinion about your own file. Until it was here the only way to set one was
+     * `Alt`-arrows over mpv's own window.
+     */
+    readonly nudge: (entry: EntryId, ms: number) => void;
     /** Go, on purpose. Off the list at once. */
     readonly leave: () => void;
 }

@@ -66,6 +66,7 @@ fn snapshot() -> RoomSnapshot {
                     holding: Holding::Exact,
                     map: Some(SourceMap::IDENTITY),
                     path: "/media/library/series/s01e01.mkv".to_string(),
+                    manual: None,
                 }],
             },
             EntryInfo {
@@ -84,6 +85,7 @@ fn snapshot() -> RoomSnapshot {
                         offset: ContentTicks(-32_500_000),
                     }),
                     path: "/media/elsewhere/quiet-harbour.pal.mkv".to_string(),
+                    manual: None,
                 }],
             },
         ],
@@ -450,6 +452,8 @@ fn main() {
                 holding: Holding::NeedsAlignment,
                 map: None,
                 path: "/media/library/films/quiet-harbour.1080p.mkv".to_string(),
+                // A shift set by hand, so the corpus pins the shape of one that exists.
+                manual: Some(ContentTicks(-250 * 10_000)),
             },
         },
     );
@@ -613,6 +617,7 @@ fn main() {
                 offset: ContentTicks(-32_500_000),
             }),
             path: "/srv/films/la-ciudad.mkv".to_string(),
+            manual: None,
         },
     );
     case(

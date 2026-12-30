@@ -13,7 +13,7 @@ import { chooseLanguage, speakerFor } from './i18n/index.js';
 import { roomPath, tokenFromPath } from './room/identity.js';
 import { startRoom, type Ask, type NotMade } from './room/start.js';
 import type { Actions } from './ui/actions.js';
-import type { EntryId, RoomToken } from './wire/ids.js';
+import { TICKS_PER_MS, contentTicks, type EntryId, type RoomToken } from './wire/ids.js';
 
 /** Where the page goes once there is a room to go to. A parameter so a test needs no browser. */
 const assign = (path: string): void => {
@@ -83,6 +83,13 @@ export const App = ({ token }: AppProps) => {
             // somebody removed.
             claimCopy: (entry: EntryId) =>
                 link.send({ Type: 'PickFor', Data: { Entry: entry } }),
+            // Absolute, because the coordinator keeps the shift and two pages of the same
+            // member must not each add their own delta to it.
+            nudge: (entry: EntryId, ms: number) =>
+                link.send({
+                    Type: 'SetManualOffset',
+                    Data: { Entry: entry, Offset: contentTicks(ms * TICKS_PER_MS) },
+                }),
             leave: () => link.leave(),
         }),
         [link, speaker],

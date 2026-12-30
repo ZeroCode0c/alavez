@@ -78,6 +78,8 @@ export interface Holder {
     Map: SourceMap | null;
     /** Where the file is on *their* machine. The room shows it; that is the point. */
     Path: string;
+    /** A shift they set by hand, which no measurement overrules. `null` when they set none. */
+    Manual: ContentTicks | null;
 }
 
 export interface EntryInfo {
@@ -350,6 +352,10 @@ function holder(v: unknown, path: string): Holder {
         Holding: oneOf(o.Holding, `${path}.Holding`, HOLDING),
         Map: nullable(o.Map, `${path}.Map`, sourceMap),
         Path: str(o.Path, `${path}.Path`),
+        // A shift the person set by hand, which no measurement overrules. Explicit null when
+        // they set none: this agent re-encodes what it reads, so a dropped key is a changed
+        // frame.
+        Manual: nullable(o.Manual, `${path}.Manual`, (x, p) => contentTicks(int(x, p))),
     };
 }
 

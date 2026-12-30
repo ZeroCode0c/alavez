@@ -693,6 +693,23 @@ input:focus-visible {
     white-space: nowrap;
 }
 
+/* Your own shift on your own copy. Quiet: it belongs to the row, not to the playlist's
+   controls, and most rows will never need it. */
+.entry__nudge {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.entry__nudge-now {
+    min-width: 54px;
+    text-align: center;
+    color: var(--ink-faint);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+
 /* A line meant for one person: their own agent answering something they just did. Amber,
    like the other things that are worth reading and not alarming. */
 .banner--mine {

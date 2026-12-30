@@ -33,6 +33,7 @@ const nothing: Actions = {
     renameRoom: () => {},
     addVideos: () => {},
     claimCopy: () => {},
+    nudge: () => {},
     leave: () => {},
 };
 
@@ -45,7 +46,7 @@ const theirs = (): EntryInfo => ({
     Thumbnail: null,
     AddedBy: them,
     Alignable: true,
-    Holders: [{ Member: them, Holding: 'Exact', Map: null, Path: '/their/city.mkv' }],
+    Holders: [{ Member: them, Holding: 'Exact', Map: null, Path: '/their/city.mkv', Manual: null }],
 });
 
 const person = (id: MemberId, name: string): MemberInfo => ({
@@ -111,5 +112,76 @@ describe('a row you are sitting out', () => {
         // The button would do nothing: the coordinator refuses the relay with no agent
         // attached, so offering it would be a lie about what pressing it does.
         expect(claimButton(draw(false))).toBeNull();
+    });
+});
+
+describe('a row whose copy you do have', () => {
+    /** The same entry, but with a copy of your own on it. */
+    const mineToo = (): EntryInfo => ({
+        ...theirs(),
+        Holders: [
+            ...theirs().Holders,
+            { Member: me, Holding: 'Aligned', Map: null, Path: '/my/city.mkv', Manual: null },
+        ],
+    });
+
+    const withEntry = (entry: EntryInfo, actions: Actions = nothing): HTMLElement => {
+        host = document.createElement('div');
+        document.body.append(host);
+        render(
+            <Playlist
+                entries={[entry]}
+                members={people}
+                me={me}
+                current={null}
+                hasAgent
+                inviteUrl="http://room.invalid/n/demo"
+                speaker={speakerFor('en')}
+                actions={actions}
+            />,
+            host,
+        );
+        return host;
+    };
+
+    it('lets you shift your own copy without reaching for mpv', () => {
+        // Alt-arrows over mpv's own window was the only way to set one, which is no use to
+        // somebody reading the room on another screen.
+        expect(withEntry(mineToo()).querySelector('.entry__nudge')).not.toBeNull();
+    });
+
+    it('sends an absolute shift, not a delta, so two tabs cannot each add their own', () => {
+        const sent: Array<[string, number]> = [];
+        const page = withEntry(mineToo(), {
+            ...nothing,
+            nudge: (entry, ms) => sent.push([entry, ms]),
+        });
+        const [back, on] = [...page.querySelectorAll('.entry__nudge .tiny')] as HTMLButtonElement[];
+        back?.click();
+        on?.click();
+        expect(sent).toEqual([
+            ['e-1', -100],
+            ['e-1', 100],
+        ]);
+    });
+
+    it('counts from the shift that is already set', () => {
+        const already = mineToo();
+        const nudged: EntryInfo = {
+            ...already,
+            Holders: already.Holders.map((h) =>
+                h.Member === me ? { ...h, Manual: (-250 * 10_000) as unknown as typeof h.Manual } : h,
+            ),
+        };
+        const sent: number[] = [];
+        const page = withEntry(nudged, { ...nothing, nudge: (_entry, ms) => sent.push(ms) });
+        const back = page.querySelector('.entry__nudge .tiny') as HTMLButtonElement | null;
+        back?.click();
+        // −250 ms already, one press back: −350, not −100.
+        expect(sent).toEqual([-350]);
+    });
+
+    it('offers nothing to shift on a row you are sitting out', () => {
+        expect(withEntry(theirs()).querySelector('.entry__nudge')).toBeNull();
     });
 });

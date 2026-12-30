@@ -33,6 +33,7 @@ export const holder = (n: number, holding: Holding = 'Exact'): Holder => ({
     Holding: holding,
     Map: holding === 'Exact' ? { Scale: 1, Offset: contentTicks(0) } : null,
     Path: `/media/library/${n}/copy.mkv`,
+    Manual: null,
 });
 
 /** A playlist entry. */

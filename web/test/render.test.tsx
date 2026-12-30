@@ -32,6 +32,7 @@ const nothing: Actions = {
     renameRoom: () => {},
     addVideos: () => {},
     claimCopy: () => {},
+    nudge: () => {},
     leave: () => {},
 };
 

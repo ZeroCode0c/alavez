@@ -161,6 +161,7 @@ fn a_snapshot_round_trips_whole() {
                     offset: ContentTicks(-32_500_000),
                 }),
                 path: "/srv/films/la-ciudad.mkv".to_string(),
+                manual: None,
             }],
         }],
         leader: Some(LeaderInfo {
@@ -242,6 +243,7 @@ fn a_holder_carries_the_path_and_says_so_in_pascal_case() {
             offset: ContentTicks(-32_500_000),
         }),
         path: "/srv/films/la-ciudad.mkv".to_string(),
+        manual: None,
     };
 
     assert_eq!(
@@ -250,9 +252,19 @@ fn a_holder_carries_the_path_and_says_so_in_pascal_case() {
             "Member": "m-7",
             "Holding": "Aligned",
             "Map": { "Scale": 1.0, "Offset": -32_500_000_i64 },
-            "Path": "/srv/films/la-ciudad.mkv"
+            "Path": "/srv/films/la-ciudad.mkv",
+            // An explicit null, not an absent key: a shift nobody set is a thing the room
+            // knows, and a page that has to tell "none" from "missing" would be guessing.
+            "Manual": serde_json::Value::Null
         })
     );
+
+    // And a shift somebody did set crosses as a plain integer, like every other tick.
+    let nudged = Holder {
+        manual: Some(ContentTicks(-2_500_000)),
+        ..holder
+    };
+    assert_eq!(to_value(&nudged)["Manual"], json!(-2_500_000_i64));
 }
 
 /// The two frames that open a file dialog, pinned.

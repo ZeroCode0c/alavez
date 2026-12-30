@@ -124,6 +124,14 @@ pub struct Holder {
     /// of mysterious. It also means a room tells everybody in it something about your
     /// filesystem, which [`SECURITY.md`](../../../SECURITY.md) says out loud.
     pub path: String,
+    /// The shift this member set by hand, if they set one.
+    ///
+    /// Their standing opinion about their own copy: it outlives any measurement and any
+    /// re-declaration, and the room never overrules it. It travels because it is the only way
+    /// a page can show the nudge it is about to change -- without it the only place a shift
+    /// could be set was mpv's own window, with `Alt`-arrows, which is no help at all to
+    /// somebody reading the room on another screen.
+    pub manual: Option<ContentTicks>,
 }
 
 /// Who the room is following, and since when.

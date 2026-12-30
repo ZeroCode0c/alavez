@@ -113,5 +113,11 @@
     "other": "{count} en la sala"
   },
   "room.name.edit": "renombrar la sala",
-  "room.name.prompt": "ponle nombre a la sala (opcional)"
+  "room.name.prompt": "ponle nombre a la sala (opcional)",
+  "playlist.nudgeBack": "Adelantar tu copia de «{title}» 100 ms",
+  "playlist.nudgeOn": "Atrasar tu copia de «{title}» 100 ms",
+  "playlist.nudgeClear": "Olvidar el desfase de «{title}»",
+  "playlist.nudgeReset": "quitar",
+  "playlist.nudgeNone": "a la par",
+  "playlist.nudgeBy": "{ms} ms"
 }

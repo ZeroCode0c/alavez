@@ -742,8 +742,19 @@ input:focus-visible {
     text-decoration: none;
 }
 
-/* What to read when pressing it did nothing, which is what an unregistered scheme does.
-   Smaller and dimmer than the line above it: it is for the few, not for everybody. */
+/* While the agent may still be starting. Takes the place of the line below for a few
+   seconds, so that nothing accuses the browser of a failure it has not had yet. */
+.add__waiting {
+    display: block;
+    margin-top: 8px;
+    color: var(--ink-faint);
+    font-size: 12px;
+    font-style: italic;
+}
+
+/* The line above the command: either an aside for whoever prefers typing, or -- once the
+   wait is over with nobody here -- what went wrong. Smaller and dimmer than the line above
+   it either way: it is for the few, not for everybody. */
 .add__nothing {
     display: block;
     margin-top: 8px;

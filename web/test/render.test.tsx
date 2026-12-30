@@ -101,12 +101,19 @@ describe('the room on the page', () => {
         // "no agent" was homework. The button hands the room over through the alavez:// scheme
         // the agent registers for. The command stays underneath on purpose -- a scheme nothing
         // has claimed does nothing at all, silently, and that must not read as a broken room.
+        //
+        // What this used to assert, and no longer does, is that the page says "nothing
+        // happened" before the button has even been pressed. That was a page accusing the
+        // browser of a failure it had not had, and it made the two cases indistinguishable:
+        // a browser that was never asked read exactly like one that was asked and ignored it.
+        // Now the line under the button is an aside until the wait is over -- see
+        // `handover.test.tsx`, which is the test for what it becomes.
         const page = draw(arrive());
         const open = page.querySelector<HTMLAnchorElement>('.add__how a');
         expect(open?.getAttribute('href')).toBe(
             `alavez://watch?url=${encodeURIComponent('http://room.invalid/n/demo')}`,
         );
-        expect(page.querySelector('.add__nothing')?.textContent).toContain('nothing happened');
+        expect(page.querySelector('.add__nothing')?.textContent).toContain('run it yourself');
         expect(page.querySelector('.add__how code')?.textContent).toContain('alavez-agent watch');
     });
 

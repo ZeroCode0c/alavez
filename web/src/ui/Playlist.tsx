@@ -10,6 +10,7 @@ import { PlayIcon, PlusIcon } from './icons.js';
 import { clockText } from '../room/playback.js';
 import { canPlay, describeAvailability, matchedCopy, nudgedBy, shiftText } from '../room/availability.js';
 import { agentLink } from '../room/agent-link.js';
+import { useHandover } from './useHandover.js';
 import type { Actions } from './actions.js';
 import type { Speaker } from '../i18n/index.js';
 import type { EntryId, MemberId } from '../wire/ids.js';
@@ -41,6 +42,7 @@ export const Playlist = ({
     actions,
 }: PlaylistProps) => {
     const { t } = speaker;
+    const [handover, asked] = useHandover(hasAgent);
     return (
         <main class="playlist">
             <div class="heading">
@@ -75,16 +77,25 @@ export const Playlist = ({
                 why saying so is not enough -- a disabled button with no way to enable it is the
                 same dead end the front page used to be, so here is the way out of it, with this
                 room's own link already in it.
-                The button is first because it is the answer for nearly everybody; the command
-                stays underneath because a custom scheme that nothing has registered does
-                nothing at all, silently, and that must not look like the room being broken. */}
+                The button is first because it is the answer for nearly everybody. The command
+                stays underneath for anyone who would rather type it, and the line above the
+                command changes once the wait is over, because a scheme nothing has claimed is
+                dropped in silence and that must never look like the room being broken. */}
             {hasAgent ? null : (
                 <p class="add__how">
                     {t('playlist.agent.how')}
-                    <a class="add__open" href={agentLink(inviteUrl)}>
+                    <a class="add__open" href={agentLink(inviteUrl)} onClick={asked}>
                         {t('playlist.agent.open')}
                     </a>
-                    <span class="add__nothing">{t('playlist.agent.nothingHappened')}</span>
+                    {handover === 'waiting' ? (
+                        <span class="add__waiting">{t('playlist.agent.waiting')}</span>
+                    ) : (
+                        <span class="add__nothing">
+                            {handover === 'silent'
+                                ? t('playlist.agent.nothingHappened')
+                                : t('playlist.agent.orRun')}
+                        </span>
+                    )}
                     <code>alavez-agent watch {inviteUrl}</code>
                 </p>
             )}

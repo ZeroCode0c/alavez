@@ -720,3 +720,40 @@ async fn anybody_may_name_the_room_and_anybody_may_take_the_name_away() {
     .await;
     assert_eq!(cleared, ());
 }
+
+#[tokio::test]
+async fn declaring_a_copy_is_answered_to_the_person_who_declared_it() {
+    // The frame existed on the wire and nothing ever produced it: every client learned its own
+    // standing only by diffing a broadcast about everybody. End to end, over a real socket,
+    // because that is where it was missing.
+    let address = coordinator().await;
+    let token = make_room(address).await;
+    let (mut theirs, _their_agent, _them) = member(address, &token).await;
+    let (mut mine, _my_agent, me) = member(address, &token).await;
+
+    let entry = add(&mut theirs, film("La ciudad", "aaaa0000bbbb1111", 7_200)).await;
+
+    // The same film, a different rip: same length, another hash.
+    say(
+        &mut mine,
+        &ClientFrame::Declare(SourceDeclaration {
+            entry: entry.clone(),
+            quick_hash: "ffff9999eeee8888".to_string(),
+            duration: LocalTicks(7_200 * SECOND),
+            path: "/mine/la-ciudad.mkv".to_string(),
+        }),
+    )
+    .await;
+
+    let holder = until(&mut mine, |frame| match frame {
+        ServerFrame::SourceStatus { entry: about, holder } if about == &entry => {
+            Some(holder.clone())
+        }
+        _ => None,
+    })
+    .await;
+
+    assert_eq!(holder.member, me, "it is about this member's copy");
+    assert_eq!(holder.holding, Holding::NeedsAlignment);
+    assert_eq!(holder.path, "/mine/la-ciudad.mkv");
+}

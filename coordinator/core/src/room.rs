@@ -562,8 +562,9 @@ impl Room {
 
         let wire = found.to_wire();
         let mut effects = vec![Effect::Broadcast(Box::new(ServerFrame::EntryChanged {
-            entry: Box::new(wire),
+            entry: Box::new(wire.clone()),
         }))];
+        effects.extend(Self::holder_status(&wire, who));
         effects.extend(self.start_pending_alignments(now));
         effects.extend(self.settle(now));
         effects
@@ -587,8 +588,9 @@ impl Room {
 
         let wire = found.to_wire();
         let mut effects = vec![Effect::Broadcast(Box::new(ServerFrame::EntryChanged {
-            entry: Box::new(wire),
+            entry: Box::new(wire.clone()),
         }))];
+        effects.extend(Self::holder_status(&wire, who));
         effects.extend(self.settle(now));
         effects
     }
@@ -612,10 +614,30 @@ impl Room {
 
         let wire = found.to_wire();
         let mut effects = vec![Effect::Broadcast(Box::new(ServerFrame::EntryChanged {
-            entry: Box::new(wire),
+            entry: Box::new(wire.clone()),
         }))];
+        effects.extend(Self::holder_status(&wire, who));
         effects.extend(self.settle(now));
         effects
+    }
+
+    /// Tells one member how they now stand with one entry.
+    ///
+    /// `EntryChanged` already carries every holder, so this says nothing new to the room -- but
+    /// it says it *to the person whose copy it is*, which is a different thing. Theirs is the
+    /// only standing they can act on: find another file, nudge an offset, or wait while it is
+    /// measured. Without it a client learns its own verdict only by diffing a broadcast about
+    /// everybody against the one it had before, and the one frame on the wire for saying it
+    /// plainly went unsent.
+    fn holder_status(entry: &EntryInfo, who: &MemberId) -> Option<Effect> {
+        let holder = entry.holders.iter().find(|h| &h.member == who)?;
+        Some(Effect::ToMember(
+            who.clone(),
+            Box::new(ServerFrame::SourceStatus {
+                entry: entry.id.clone(),
+                holder: holder.clone(),
+            }),
+        ))
     }
 
     /// Starts a correlation for everybody who needs one and can have one now.
@@ -626,13 +648,24 @@ impl Room {
                 continue;
             }
             let id = entry.id.clone();
+            let mut begun = Vec::new();
             for (member, held) in &mut entry.holders {
                 if held.state.begin_alignment(now) {
+                    begun.push(member.clone());
                     effects.push(Effect::Correlate {
                         entry: id.clone(),
                         member: member.clone(),
                     });
                 }
+            }
+            // Of every standing, this is the one worth telling somebody about at once: the room
+            // is measuring their copy and has nothing to measure with until they send it.
+            if !begun.is_empty() {
+                let wire = entry.to_wire();
+                effects.push(Effect::Broadcast(Box::new(ServerFrame::EntryChanged {
+                    entry: Box::new(wire.clone()),
+                })));
+                effects.extend(begun.iter().filter_map(|m| Self::holder_status(&wire, m)));
             }
         }
         effects
@@ -997,15 +1030,18 @@ impl Room {
     fn expire_alignments(&mut self, now: Instant) -> Vec<Effect> {
         let mut effects = Vec::new();
         for entry in &mut self.playlist {
-            let mut changed = false;
-            for held in entry.holders.values_mut() {
-                changed |= held.state.time_out_alignment(now)
-                    || held.state.stale(now, REALIGNMENT_INTERVAL);
+            let mut changed = Vec::new();
+            for (member, held) in &mut entry.holders {
+                if held.state.time_out_alignment(now) || held.state.stale(now, REALIGNMENT_INTERVAL) {
+                    changed.push(member.clone());
+                }
             }
-            if changed {
+            if !changed.is_empty() {
+                let wire = entry.to_wire();
                 effects.push(Effect::Broadcast(Box::new(ServerFrame::EntryChanged {
-                    entry: Box::new(entry.to_wire()),
+                    entry: Box::new(wire.clone()),
                 })));
+                effects.extend(changed.iter().filter_map(|m| Self::holder_status(&wire, m)));
             }
         }
         effects

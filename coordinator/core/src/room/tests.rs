@@ -1,5 +1,6 @@
 use super::*;
 use proto::frames::Rejection;
+use proto::room::Holding;
 use proto::ids::Epoch;
 
 const SECOND: i64 = 10_000_000;
@@ -988,4 +989,163 @@ fn naming_the_room_the_same_thing_twice_says_nothing() {
     let mut room = populated(1, now);
     room.set_room_name("Cine", now);
     assert!(room.set_room_name("Cine", now).is_empty());
+}
+
+// ---- a member hears its own standing ------------------------------------------------
+
+/// Pulls out what one member was told about one entry's holding.
+fn statuses(effects: &[Effect], who: &MemberId) -> Vec<Holder> {
+    effects
+        .iter()
+        .filter_map(|e| match e {
+            Effect::ToMember(to, frame) if to == who => match frame.as_ref() {
+                ServerFrame::SourceStatus { holder, .. } => Some(holder.clone()),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_person_whose_copy_it_is_is_told_so_and_not_only_the_room() {
+    // `EntryChanged` tells everybody about everybody, which is what the playlist is drawn from.
+    // It is not an answer to "what about mine": a client would have to diff it against the one
+    // before to find its own line in it. `SourceStatus` is the frame for that, and until this
+    // the coordinator never sent one — the wire had it and nothing produced it.
+    let now = Instant::now();
+    let mut room = populated(2, now);
+    room.add_entries(
+        &member(1),
+        vec![(entry_id(1), film("La ciudad", "aaaa0000bbbb1111", "/f/a.mkv", 7_200))],
+        now,
+    );
+
+    let effects = room.declare(
+        &member(2),
+        &entry_id(1),
+        &SourceDeclaration {
+            entry: entry_id(1),
+            quick_hash: "ffff9999eeee8888".to_string(),
+            duration: proto::LocalTicks(7_200 * SECOND),
+            path: "/mine/a.mkv".to_string(),
+        },
+        now,
+    );
+
+    let mine = statuses(&effects, &member(2));
+    assert_eq!(mine.len(), 1, "told once, about this one entry");
+    assert_eq!(mine[0].holding, Holding::NeedsAlignment);
+    assert_eq!(mine[0].path, "/mine/a.mkv", "and about this copy of it");
+    assert!(
+        statuses(&effects, &member(1)).is_empty(),
+        "nobody else's standing changed, so nobody else is told about theirs"
+    );
+}
+
+#[test]
+fn a_copy_the_room_refuses_is_told_to_the_one_person_who_can_act_on_it() {
+    let now = Instant::now();
+    let mut room = populated(2, now);
+    room.add_entries(
+        &member(1),
+        vec![(entry_id(1), film("La ciudad", "aaaa0000bbbb1111", "/f/a.mkv", 7_200))],
+        now,
+    );
+
+    // Ten minutes against two hours: whatever this is, it is not the same film.
+    let effects = room.declare(
+        &member(2),
+        &entry_id(1),
+        &SourceDeclaration {
+            entry: entry_id(1),
+            quick_hash: "ffff9999eeee8888".to_string(),
+            duration: proto::LocalTicks(600 * SECOND),
+            path: "/mine/something-else.mkv".to_string(),
+        },
+        now,
+    );
+
+    assert_eq!(
+        statuses(&effects, &member(2))
+            .first()
+            .map(|h| h.holding),
+        Some(Holding::DurationMismatch),
+        "the verdict reaches the person who picked the file, as a verdict"
+    );
+}
+
+#[test]
+fn the_room_measuring_your_copy_is_something_you_are_told_about() {
+    // The one standing worth hearing at once: the room has begun measuring and has nothing to
+    // measure with until this member sends a sample. Nothing on the wire lets the room ask, so
+    // an agent that is never told waits out the minute and then the attempt is counted against
+    // it — three of those and a good copy is thrown away.
+    let now = Instant::now();
+    let mut room = populated(2, now);
+    room.add_entries(
+        &member(1),
+        vec![(entry_id(1), film("La ciudad", "aaaa0000bbbb1111", "/f/a.mkv", 7_200))],
+        now,
+    );
+    room.declare(
+        &member(2),
+        &entry_id(1),
+        &SourceDeclaration {
+            entry: entry_id(1),
+            quick_hash: "ffff9999eeee8888".to_string(),
+            duration: proto::LocalTicks(7_200 * SECOND),
+            path: "/mine/a.mkv".to_string(),
+        },
+        now,
+    );
+
+    // The track arrives, which is what makes the entry alignable and starts the measuring.
+    let effects = room.features_arrived(&entry_id(1), now);
+
+    assert_eq!(
+        statuses(&effects, &member(2))
+            .first()
+            .map(|h| h.holding),
+        Some(Holding::Aligning),
+        "the member whose copy is being measured is told that it is"
+    );
+}
+
+#[test]
+fn giving_up_on_a_copy_is_said_to_its_owner_too() {
+    let now = Instant::now();
+    let mut room = populated(2, now);
+    room.add_entries(
+        &member(1),
+        vec![(entry_id(1), film("La ciudad", "aaaa0000bbbb1111", "/f/a.mkv", 7_200))],
+        now,
+    );
+    room.declare(
+        &member(2),
+        &entry_id(1),
+        &SourceDeclaration {
+            entry: entry_id(1),
+            quick_hash: "ffff9999eeee8888".to_string(),
+            duration: proto::LocalTicks(7_200 * SECOND),
+            path: "/mine/a.mkv".to_string(),
+        },
+        now,
+    );
+    room.features_arrived(&entry_id(1), now);
+
+    // Three measurements that found nothing. The first two come back to needing one and are
+    // begun again; the third gives up for good.
+    let mut last = room.alignment_finished(&member(2), &entry_id(1), None, now);
+    for attempt in 2..=3 {
+        let at = now + Duration::from_secs(attempt);
+        room.start_pending_alignments(at);
+        last = room.alignment_finished(&member(2), &entry_id(1), None, at);
+    }
+
+    assert_eq!(
+        statuses(&last, &member(2)).last().map(|h| h.holding),
+        Some(Holding::AlignmentFailed),
+        "the person is told the room has stopped trying, not left to notice"
+    );
 }

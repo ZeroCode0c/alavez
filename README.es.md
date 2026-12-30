@@ -10,12 +10,14 @@
 servidor, sin streaming y sin cuentas: la sala mantiene a todos en el mismo fotograma,
 incluso cuando vuestras copias son rips distintos a distintos fotogramas por segundo.
 
-> **Estado: temprano, pero funciona.** Dos agentes, dos mpv y un coordinador se han movido
-> de extremo a extremo en una sola máquina: dos rips distintos encajaron solo por el audio
-> (desfase −1 ms, escala 1.0000) y se mantuvieron a 5–67 ms a lo largo de reproducir, saltar,
-> pausar y seguir. Lo que no se ha probado nunca es la sala en un navegador contra varias
-> máquinas de verdad, y sigue sin haber versión publicada ni binario: se instala desde este
-> repositorio. Mira el changelog.
+> **Estado: temprano, pero funciona.** Dos agentes, dos mpv y el **coordinador de verdad** se
+> han movido de extremo a extremo en una sola máquina, y lo que esto existe para hacer
+> funciona: un rip con dos segundos de negro delante se midió, solo por el audio, con un
+> milisegundo de error, y un acelerado PAL se identificó como exactamente 25/23.976 — ninguno
+> de los dos declarado, los dos deducidos. Después ambos reproductores cayeron en el mismo
+> momento de la misma película. Lo que no se ha probado nunca es la sala en un navegador
+> contra varias máquinas de verdad, y sigue sin haber versión publicada ni binario: se instala
+> desde este repositorio. Mira el changelog.
 
 - **Tu archivo, tu reproductor.** Cada quien reproduce su copia desde su disco en mpv. La
   red lleva tiempo y unos kilobytes de huellas de audio; nunca vídeo.

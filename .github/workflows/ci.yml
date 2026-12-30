@@ -96,18 +96,28 @@ jobs:
       - name: Types
         run: cd agent && npm run typecheck
 
-      # ffmpeg is how the agent reads a duration, a frame and a window of audio. Without it
-      # the suite still passes -- every one of those is asked for, never assumed -- but the
-      # tests that drive real decoding are the ones worth having on a runner.
-      - name: Install ffmpeg
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      # ffmpeg is how the agent reads a duration, a frame and a window of audio, and mpv is
+      # the player. Without them the suite still passes -- every one of those is asked for,
+      # never assumed -- but the tests that drive real decoding and a real window are the ones
+      # worth having on a runner, so the runner gets both.
+      - name: Install ffmpeg and mpv
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg mpv
+
+      # The one test that answers the question the whole program is about -- can the real
+      # coordinator work out where a second rip sits -- needs the real coordinator. Built
+      # before the suite rather than after it, because the suite skips it when it is missing
+      # and a skipped test proves nothing.
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+
+      - name: Build the coordinator, so the end-to-end test is not skipped
+        run: cd coordinator && cargo build --bin alavez
 
       - name: Test
         run: cd agent && npm test
 
-      # The agent mirrors the wire by hand too, in its own copy of the corpus.
-      - name: Install Rust
-        run: rustup toolchain install stable --profile minimal && rustup default stable
+      # The agent mirrors the wire by hand too, in its own copy of the corpus. Rust is already
+      # installed above, for the coordinator the end-to-end test drives.
 
       - name: Wire corpus is current
         run: |

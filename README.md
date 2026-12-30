@@ -10,9 +10,11 @@
 streaming, no accounts: the room keeps everyone's player on the same frame, even when your
 copies are different rips at different frame rates.
 
-> **Status: early, but it runs.** Two agents, two mpv and a coordinator have been driven
-> end to end on one machine: two different rips lined up by audio alone (offset −1 ms, scale
-> 1.0000) and stayed 5–67 ms apart through play, seek, pause and resume. What has never been
+> **Status: early, but it runs.** Two agents, two mpv and the **real coordinator** have been
+> driven end to end on one machine, and the part this exists for works: a rip with two seconds
+> of black in front of it was measured, from audio alone, to within a millisecond, and a PAL
+> speedup was identified as exactly 25/23.976 — neither of them declared, both of them worked
+> out. Both players then landed on the same moment of the same film. What has never been
 > exercised is the room in a browser against several real machines, and there is still no
 > release and no binary — install it from this repository. Watch the changelog.
 

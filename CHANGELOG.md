@@ -8,6 +8,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **The whole thing, against the real coordinator.** `agent/test/real-coordinator.test.ts`
+  starts the Rust binary, asks it for a room over HTTP exactly as the page's button does,
+  joins with two agents holding two genuinely different rips, and checks that both players
+  land on the same moment of the same film. The existing end-to-end test drives `startStub`,
+  which *invents* the mapping between two copies -- so the one thing alavez exists for, the
+  coordinator **measuring** where a second rip sits with its own fingerprint and its own
+  correlator, had never been exercised. It now is, twice: a rip with two seconds of black in
+  front, measured to within a millisecond, and a PAL speedup, identified as exactly 25/23.976.
+  CI installs mpv and builds the coordinator so the runner really runs it.
 - The repository, its philosophy and the coordinator design.
 - A Cargo workspace for the coordinator: `spfp1`, `proto`, `core`, `server`.
 - `spfp1`: the audio fingerprint, and the correlator that recovers both the time offset and
@@ -34,6 +43,30 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **The room says whether handing itself to an agent worked, instead of guessing.** Pressing
+  *Open in mpv* did nothing visible, and the page went on showing the same conditional
+  sentence it showed before the press -- so a browser that had never been asked read exactly
+  like one that was asked and ignored it. An `alavez://` link nothing has claimed is dropped
+  in silence: no error, no event, nothing to catch. But the room knows from the other side,
+  because an agent that starts announces itself. It now asks, waits six seconds, and then says
+  which of the two happened -- naming the cause that actually bit, a browser running since
+  before the agent was installed and holding a stale index of applications, which on NixOS is
+  every rebuild, because `/run/current-system/sw/share` is a symlink that gets repointed and
+  the directory GIO is watching never changes.
+- **mpv no longer outlives the agent that started it.** It is started with `--idle` and
+  `--force-window`, so an agent that was killed outright did not leave a dead process -- it
+  left an idle window parented to init, for ever, with nothing driving it and nothing saying
+  what it belonged to. Two of them were found sitting on a desktop. Fixed from both ends: the
+  agent's process takes its mpv with it however it goes, an uncaught error included, and a
+  later agent sweeps up whatever got left anyway, reading the socket's own name to find which
+  agent asked for it and closing only the ones whose agent is gone.
+- **Leaving a room while the socket is still opening no longer rejoins it.** The agent's
+  connection only recorded its socket in the `open` listener, so for the few milliseconds a
+  WebSocket takes to connect it looked closed and was not: pressing leave in that window closed
+  nothing, the socket opened anyway, and the agent announced itself back into the room it had
+  just left. The same blindness let a second `open()` build a second socket. The room's own
+  connection in the browser does not have this bug -- it records its socket at once -- but its
+  `greet` now refuses to speak once the link is over, which is the same promise kept twice.
 - **A second rip can be claimed from the room, which is what this program is for.** "Add
   videos" folds a file into an entry that already exists only when the quick hash matches,
   and a quick hash matches only a byte-identical copy -- while the whole premise here is that

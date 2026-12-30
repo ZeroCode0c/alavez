@@ -1,0 +1,104 @@
+/** Reading the command line. Pure: it returns what was asked for, or says what was wrong. */
+
+export class UsageError extends Error {
+    readonly key: string;
+    readonly vars: Record<string, unknown>;
+    constructor(key: string, vars: Record<string, unknown> = {}) {
+        super(key);
+        this.name = 'UsageError';
+        this.key = key;
+        this.vars = vars;
+    }
+}
+
+export interface WatchArgs {
+    cmd: 'watch';
+    link: string;
+    name?: string;
+    /** Copies to bring, read and offered to the playlist as soon as the room is open. */
+    files: string[];
+    mpv?: string;
+    mpvArgs: string[];
+    withMpv: boolean;
+    verbose: boolean;
+}
+
+export type ParsedArgs =
+    | WatchArgs
+    | { cmd: 'help' }
+    | { cmd: 'version' };
+
+function value(argv: string[], at: number, option: string): string {
+    const next = argv[at];
+    if (next === undefined || next.startsWith('-')) throw new UsageError('cli.missingValue', { option });
+    return next;
+}
+
+/** For `--mpv-arg`, whose value is nearly always another option: taken verbatim. */
+function rawValue(argv: string[], at: number, option: string): string {
+    const next = argv[at];
+    if (next === undefined) throw new UsageError('cli.missingValue', { option });
+    return next;
+}
+
+export function parseCli(argv: string[]): ParsedArgs {
+    const command = argv[0];
+    if (command === undefined || command === 'help' || command === '--help' || command === '-h') {
+        return { cmd: 'help' };
+    }
+    if (command === 'version' || command === '--version' || command === '-V') return { cmd: 'version' };
+    if (command !== 'watch') throw new UsageError('cli.unknownCommand', { command });
+
+    const args: WatchArgs = {
+        cmd: 'watch',
+        link: '',
+        files: [],
+        mpvArgs: [],
+        withMpv: true,
+        verbose: false,
+    };
+    for (let i = 1; i < argv.length; i++) {
+        const arg = argv[i] as string;
+        switch (arg) {
+            case '--name':
+                args.name = value(argv, ++i, arg);
+                break;
+            case '--file':
+                args.files.push(value(argv, ++i, arg));
+                break;
+            case '--mpv':
+                args.mpv = value(argv, ++i, arg);
+                break;
+            case '--mpv-arg':
+                args.mpvArgs.push(rawValue(argv, ++i, arg));
+                break;
+            case '--no-mpv':
+                args.withMpv = false;
+                break;
+            case '--verbose':
+            case '-v':
+                args.verbose = true;
+                break;
+            case '--help':
+            case '-h':
+                return { cmd: 'help' };
+            default:
+                if (arg.startsWith('-')) throw new UsageError('cli.unknownCommand', { command: arg });
+                if (args.link) throw new UsageError('cli.unknownCommand', { command: arg });
+                args.link = arg;
+        }
+    }
+    if (!args.link) throw new UsageError('cli.badUrl', { url: '(nothing)' });
+    return args;
+}
+
+/** The key bindings the agent registers in mpv. They come back as `script-message`. */
+export const KEY_BINDINGS: Array<[string, string]> = [
+    ['Alt+a', 'script-message alavez-add'],
+    ['Alt+s', 'script-message alavez-status'],
+    ['Alt+RIGHT', 'script-message alavez-shift 100'],
+    ['Alt+LEFT', 'script-message alavez-shift -100'],
+    ['Alt+UP', 'script-message alavez-shift 1000'],
+    ['Alt+DOWN', 'script-message alavez-shift -1000'],
+    ['Alt+0', 'script-message alavez-shift-reset'],
+];

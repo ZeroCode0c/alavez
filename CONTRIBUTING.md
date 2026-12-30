@@ -18,7 +18,7 @@ not by the coordinator or its tests.
 ```sh
 git clone https://github.com/ZeroCode0c/alavez
 cd alavez
-make check      # fmt, clippy and the tests: the same thing the CI runs
+make check      # the three fronts: fmt, clippy, types and tests, as the CI runs them
 ```
 
 ## Tests that look for mistakes

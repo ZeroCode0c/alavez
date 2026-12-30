@@ -1,0 +1,136 @@
+/**
+ * The connection to the coordinator: one WebSocket, reopened when it drops.
+ *
+ * Coming back is deliberately dull. There is no message log to replay and no sequence number:
+ * the first frame is always `Hello`, which is idempotent, and the answer is the whole truth.
+ * The member id goes back out with it, because a room that still holds it gives the same place
+ * back — the name, the matched copies and the alignments included.
+ */
+import { decodeServerFrame, encode, ProtocolError, type ClientFrame, type ServerFrame } from './proto.ts';
+import type { Logger } from './log.ts';
+
+export interface ConnectionEvents {
+    /** A frame arrived. */
+    frame(frame: ServerFrame): void;
+    /** The socket opened; the agent must send its `Hello` now. */
+    open(): void;
+    /** The socket closed and will be reopened. */
+    closed(attempt: number, nextDelayMs: number): void;
+}
+
+export interface ConnectionOptions {
+    url: string;
+    logger: Logger;
+    /** Injected in tests. */
+    create?(url: string): WebSocketLike;
+    retryBaseMs?: number;
+    retryMaxMs?: number;
+}
+
+/** The part of a WebSocket this uses, so a fake is one object and not a library. */
+export interface WebSocketLike {
+    send(data: string): void;
+    close(code?: number, reason?: string): void;
+    addEventListener(type: 'open' | 'close' | 'error', listener: () => void): void;
+    addEventListener(type: 'message', listener: (event: { data: unknown }) => void): void;
+}
+
+export class Connection {
+    private socket: WebSocketLike | null = null;
+    private attempt = 0;
+    private retryTimer: NodeJS.Timeout | null = null;
+    private stopped = false;
+    private readonly handlers: Partial<ConnectionEvents> = {};
+    private readonly options: Required<Pick<ConnectionOptions, 'retryBaseMs' | 'retryMaxMs'>> &
+        ConnectionOptions;
+
+    constructor(options: ConnectionOptions) {
+        this.options = { retryBaseMs: 500, retryMaxMs: 15_000, ...options };
+    }
+
+    on<K extends keyof ConnectionEvents>(event: K, handler: ConnectionEvents[K]): void {
+        this.handlers[event] = handler;
+    }
+
+    get isOpen(): boolean {
+        return this.socket !== null;
+    }
+
+    open(): void {
+        if (this.stopped || this.socket !== null) return;
+        const create = this.options.create ?? ((url: string) => new WebSocket(url) as unknown as WebSocketLike);
+        let socket: WebSocketLike;
+        try {
+            socket = create(this.options.url);
+        } catch (err) {
+            this.options.logger.warn('could not open the connection', err);
+            this.scheduleRetry();
+            return;
+        }
+        let opened = false;
+        socket.addEventListener('open', () => {
+            opened = true;
+            this.socket = socket;
+            this.attempt = 0;
+            this.handlers.open?.();
+        });
+        socket.addEventListener('message', (event: { data: unknown }) => {
+            const text = typeof event.data === 'string' ? event.data : String(event.data);
+            try {
+                this.handlers.frame?.(decodeServerFrame(text));
+            } catch (err) {
+                // A frame this agent cannot read is the coordinator's business, not a reason to
+                // drop the room: it is said out loud and the next frame is read as usual.
+                if (err instanceof ProtocolError) this.options.logger.warn('unreadable frame', err.message);
+                else this.options.logger.warn('frame', err);
+            }
+        });
+        const onGone = (): void => {
+            if (this.socket !== socket && opened) return;
+            this.socket = null;
+            if (this.stopped) return;
+            this.scheduleRetry();
+        };
+        socket.addEventListener('close', onGone);
+        socket.addEventListener('error', onGone);
+    }
+
+    send(frame: ClientFrame): void {
+        const socket = this.socket;
+        if (!socket) return; // Nothing is queued: the snapshot after Hello is the truth anyway.
+        try {
+            socket.send(encode(frame));
+        } catch (err) {
+            this.options.logger.warn('could not send', frame.Type, err);
+        }
+    }
+
+    /** Says goodbye on purpose: off the list at once, with no grace. */
+    leave(): void {
+        this.send({ Type: 'Leave' });
+        this.stop();
+    }
+
+    stop(): void {
+        this.stopped = true;
+        if (this.retryTimer) {
+            clearTimeout(this.retryTimer);
+            this.retryTimer = null;
+        }
+        const socket = this.socket;
+        this.socket = null;
+        socket?.close(1000, 'leaving');
+    }
+
+    private scheduleRetry(): void {
+        if (this.stopped || this.retryTimer) return;
+        this.attempt++;
+        const delay = Math.min(this.options.retryBaseMs * 2 ** (this.attempt - 1), this.options.retryMaxMs);
+        this.handlers.closed?.(this.attempt, delay);
+        this.retryTimer = setTimeout(() => {
+            this.retryTimer = null;
+            this.open();
+        }, delay);
+        this.retryTimer.unref?.();
+    }
+}

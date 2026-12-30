@@ -1,0 +1,248 @@
+#!/usr/bin/env node
+/**
+ * Starting the agent: read the link, open mpv, open the connection, and get out of the way.
+ *
+ * There is no login, no account and no token to save: the link is the whole of membership, and
+ * what is remembered afterwards is the id this room minted, filed under this room.
+ */
+import { existsSync } from 'node:fs';
+import readline from 'node:readline';
+import { Agent } from './agent.ts';
+import { KEY_BINDINGS, parseCli, UsageError, type WatchArgs } from './cli.ts';
+import { Connection } from './connection.ts';
+import {
+    loadConfig,
+    memberFor,
+    rememberMember,
+    suggestedName,
+    updateConfig,
+    type Config,
+} from './config.ts';
+import { resolveLang, setLang, t } from './i18n.ts';
+import { parseRoomLink } from './link.ts';
+import { makeLogger } from './log.ts';
+import { startAtFolder, pickFiles, NO_DIALOG } from './media/pick.ts';
+import { MpvPlayer } from './mpv/player.ts';
+import { spawnMpv, type MpvProcess } from './mpv/spawn.ts';
+import { VERSION } from './version.ts';
+
+export async function main(argv: string[], env: NodeJS.ProcessEnv = process.env): Promise<number> {
+    const out = (text: string): void => void process.stdout.write(text);
+    const err = (text: string): void => void process.stderr.write(text);
+    const config = await loadConfig(env).catch((): Config => ({}));
+    setLang(resolveLang(env, config.lang).code);
+
+    let args;
+    try {
+        args = parseCli(argv);
+    } catch (error) {
+        if (error instanceof UsageError) {
+            err(`${t(error.key, error.vars)}\n${t('cli.seeHelp')}\n`);
+            return 2;
+        }
+        throw error;
+    }
+
+    if (args.cmd === 'help') {
+        out(`${t('cli.usage', { version: VERSION })}`);
+        return 0;
+    }
+    if (args.cmd === 'version') {
+        out(`alavez-agent ${VERSION}\n`);
+        return 0;
+    }
+
+    try {
+        return await watch(args, env, err);
+    } catch (error) {
+        err(`${t('cli.gaveUp', { message: (error as Error).message })}\n`);
+        if (args.verbose) err(`${(error as Error).stack ?? ''}\n`);
+        return 1;
+    }
+}
+
+async function watch(args: WatchArgs, env: NodeJS.ProcessEnv, err: (text: string) => void): Promise<number> {
+    const link = parseRoomLink(args.link);
+    const logger = makeLogger(args.verbose);
+    const config = await loadConfig(env).catch((): Config => ({}));
+    const name = args.name?.trim() || config.name || suggestedName(env);
+    if (args.name && args.name.trim() !== config.name) {
+        await updateConfig({ name: args.name.trim() }, env).catch(() => undefined);
+    }
+
+    let mpv: MpvProcess | null = null;
+    let player: MpvPlayer | null = null;
+    if (args.withMpv) {
+        mpv = await spawnMpv({
+            bin: args.mpv ?? config.mpv ?? env.ALAVEZ_MPV,
+            args: args.mpvArgs,
+            verbose: args.verbose,
+        });
+    }
+
+    const notify = (text: string, durationMs = 3000): void => {
+        err(`${text}\n`);
+        void player?.showText(text, durationMs);
+    };
+
+    const connection = new Connection({ url: link.socketUrl, logger });
+
+    // The player needs to ask the agent what the room is doing, and the agent needs the player
+    // to obey with. They are tied together here, the player first and the agent around it.
+    let agent: Agent | null = null;
+    if (mpv) {
+        player = new MpvPlayer(mpv.ipc, {
+            holdResume: () => agent?.wantsPlaying !== true,
+            holdActions: () => agent?.member == null,
+            onHeldAction: action => logger.debug('too early for', action.type),
+            onNoFirstFrame: () => notify(t('agent.mpvNoFrame'), 5000),
+        });
+        await player.init();
+    }
+
+    const liveAgent = new Agent({
+        connection,
+        player,
+        token: link.token,
+        name,
+        knownMember: memberFor(config, link.token),
+        baseUrl: link.baseUrl,
+        logger,
+        notify,
+        onIdentified: (room, member) => rememberMember(room, member, env),
+        // The room asked this member's own agent for a dialog; `addFiles` is declared below
+        // and closed over, so the two halves of Add videos are the same code path.
+        onPick: () => void addFiles(),
+    });
+    agent = liveAgent;
+
+    connection.on('open', () => liveAgent.hello());
+    connection.on('frame', frame => liveAgent.handle(frame));
+    connection.on('closed', (attempt, delay) => {
+        logger.info('connection closed, attempt', attempt);
+        notify(t('agent.reconnecting', { seconds: Math.round(delay / 1000) }), 3000);
+    });
+
+    const addFiles = async (): Promise<boolean> => {
+        const picked = await pickFiles(
+            t('pick.dialogTitle'),
+            startAtFolder(config.mediaDir ?? env.ALAVEZ_MEDIA_DIR, existsSync),
+        );
+        if (picked === NO_DIALOG) {
+            notify(t('pick.noDialog'), 5000);
+            return false;
+        }
+        if (picked.length === 0) {
+            notify(t('pick.cancelled'), 2000);
+            return true;
+        }
+        await liveAgent.bring(picked);
+        return true;
+    };
+
+    if (mpv) {
+        for (const [key, command] of KEY_BINDINGS) {
+            await mpv.ipc.command('keybind', key, command).catch(e => logger.debug('keybind', e));
+        }
+        mpv.ipc.on('client-message', event => {
+            const parts = Array.isArray(event.args) ? event.args.map(String) : [];
+            const entry = liveAgent.room?.Playback.State === 'Idle' ? null : liveAgent.room?.Playback.Entry;
+            switch (parts[0]) {
+                case 'alavez-add':
+                    void addFiles();
+                    return;
+                case 'alavez-status':
+                    notify(liveAgent.statusText(), 6000);
+                    return;
+                case 'alavez-shift':
+                    if (entry) liveAgent.shift(entry, Number(parts[1] ?? 0));
+                    return;
+                case 'alavez-shift-reset':
+                    if (entry) liveAgent.shift(entry, 0);
+                    return;
+                default:
+                    return;
+            }
+        });
+    }
+
+    notify(t('agent.connecting', { url: link.socketUrl }), 3000);
+    connection.open();
+
+    if (args.files.length > 0) {
+        // Read now, offered as soon as the room answers: hashing is the slow part and there is
+        // no reason for it to wait for a socket.
+        void (async () => {
+            while (liveAgent.member === null) await new Promise(resolve => setTimeout(resolve, 50));
+            await liveAgent.bring(args.files);
+        })();
+    }
+
+    // Read lines whatever stdin is. A terminal is the usual case, but a pipe is how anything
+    // else drives this — a test, a script, the room's own wrapper — and refusing to read one
+    // would mean the only way in is a keyboard. Its end is not a reason to leave the room.
+    const stdin = readline.createInterface({ input: process.stdin });
+    const done = new Promise<void>(resolve => {
+        const quit = (): void => resolve();
+        process.once('SIGINT', quit);
+        process.once('SIGTERM', quit);
+        mpv?.exited.then(quit).catch(quit);
+        mpv?.ipc.onClose(quit);
+        stdin?.on('line', line => {
+            const [word, ...rest] = line.trim().split(/\s+/);
+            const text = rest.join(' ');
+            switch (word) {
+                case 'add':
+                    void addFiles();
+                    return;
+                case 'give': {
+                    const index = Number(text.split(/\s+/)[0]) - 1;
+                    const path = text.split(/\s+/).slice(1).join(' ');
+                    const room = liveAgent.room;
+                    const id = room?.Entries[index];
+                    if (!id || !path) {
+                        err(`${t('cli.seeHelp')}\n`);
+                        return;
+                    }
+                    void liveAgent.give(id, path);
+                    return;
+                }
+                case 'say':
+                    if (text) liveAgent.say(text);
+                    return;
+                case 'status':
+                    err(`${liveAgent.statusText()}\n`);
+                    return;
+                case 'leave':
+                    quit();
+                    return;
+                default:
+                    return;
+            }
+        });
+        stdin?.on('close', () => {
+            // Closing stdin is not leaving: the room is still there and so is mpv.
+        });
+    });
+
+    await done;
+    // Pressing leave is deliberate and immediate: off the list at once, with no grace window.
+    connection.leave();
+    liveAgent.stop();
+    player?.dispose();
+    stdin?.close();
+    await mpv?.quit();
+    err(`${t('agent.left')}\n`);
+    return 0;
+}
+
+if (import.meta.filename === process.argv[1]) {
+    main(process.argv.slice(2))
+        .then(code => {
+            process.exitCode = code;
+        })
+        .catch((error: unknown) => {
+            process.stderr.write(`${(error as Error).stack ?? String(error)}\n`);
+            process.exitCode = 1;
+        });
+}

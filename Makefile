@@ -1,19 +1,39 @@
 # alavez — see CONTRIBUTING.md
-.PHONY: help check test fmt fmt-check lint build clean
+.PHONY: help check test fmt fmt-check lint build clean \
+	check-coordinator check-web check-agent corpus
 
 help:
-	@echo "check      everything the CI runs"
+	@echo "check      everything the CI runs, in all three fronts"
 	@echo "test       tests only"
 	@echo "fmt        format the sources"
 	@echo "fmt-check  fail if the sources are not formatted"
 	@echo "lint       clippy, warnings are errors"
+	@echo "corpus     regenerate the wire corpus from serde itself"
 	@echo "build      build the coordinator"
 	@echo "clean      remove build output"
 
-check: fmt-check lint test
+check: check-coordinator check-web check-agent
+
+check-coordinator: fmt-check lint
+	cd coordinator && cargo test --all-targets
+
+check-web:
+	cd web && npm run typecheck && npm test && npm run build
+
+check-agent:
+	cd agent && npm run typecheck && npm test
+
+# The web and the agent each mirror the wire by hand, in TypeScript. This is serde's own
+# answer for every frame; both copies are checked against it, so a mirror cannot drift
+# quietly. Run it after changing anything in `proto`.
+corpus:
+	cd coordinator && cargo run -q --example wire-corpus > ../web/test/golden/wire.json
+	cp web/test/golden/wire.json agent/test/wire-corpus.json
 
 test:
 	cd coordinator && cargo test --all-targets
+	cd web && npm test
+	cd agent && npm test
 
 # rustfmt and clippy ship separately on some distributions (NixOS among them): say so
 # instead of failing, so `make check` stays usable where they are missing. The CI installs

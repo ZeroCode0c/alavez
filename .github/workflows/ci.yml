@@ -75,3 +75,41 @@ jobs:
         run: |
           cd coordinator && cargo run -q --example wire-corpus > ../web/test/golden/wire.json
           cd .. && git diff --exit-code web/test/golden/wire.json
+
+  agent:
+    name: agent
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # The agent runs on the machine playing the film, not on a server: Node 24 is what its
+      # package.json asks for, and nothing here is bundled or transpiled first.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: agent/package-lock.json
+
+      - name: Install
+        run: cd agent && npm ci
+
+      - name: Types
+        run: cd agent && npm run typecheck
+
+      # ffmpeg is how the agent reads a duration, a frame and a window of audio. Without it
+      # the suite still passes -- every one of those is asked for, never assumed -- but the
+      # tests that drive real decoding are the ones worth having on a runner.
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Test
+        run: cd agent && npm test
+
+      # The agent mirrors the wire by hand too, in its own copy of the corpus.
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+
+      - name: Wire corpus is current
+        run: |
+          cd coordinator && cargo run -q --example wire-corpus > ../agent/test/wire-corpus.json
+          cd .. && git diff --exit-code agent/test/wire-corpus.json

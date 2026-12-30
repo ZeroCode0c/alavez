@@ -270,7 +270,12 @@ The whole guest subsystem exists because Jellyfin had accounts and a library to 
   invite. Open issue #4 ("no way to remove somebody from a group") is answered by there being
   nobody with the authority to: you leave a room, you are not removed from it.
 - A member picks its own display name. There is nothing to impersonate.
-- Rate limiting survives, on token redemption, because it is cheap and the endpoint is anonymous.
+- Rate limiting survives, because `POST /api/rooms` is anonymous by necessity — the token is
+  what it hands back — and making a room allocates a task and an id nobody has to come back
+  for. Ten per address per minute (`server::rate`). The `rooms` limit bounds how many exist;
+  this bounds who may have them, which is the question a script answers badly. Behind a reverse
+  proxy every caller is the proxy and a forwarded header is only as true as the caller makes it,
+  so an operator who puts one in front limits room-making there instead.
 
 Two open issues disappear with the accounts: #5 (a guest has no mpv button, because handing over
 meant minting a second identity) and the measured 403 on `/Items/{id}`.

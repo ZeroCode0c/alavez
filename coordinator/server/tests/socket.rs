@@ -757,3 +757,29 @@ async fn declaring_a_copy_is_answered_to_the_person_who_declared_it() {
     assert_eq!(holder.holding, Holding::NeedsAlignment);
     assert_eq!(holder.path, "/mine/la-ciudad.mkv");
 }
+
+#[tokio::test]
+async fn one_caller_cannot_take_every_room_on_the_coordinator() {
+    // `Limits::rooms` bounds how many rooms exist. It does not stop a script holding all of
+    // them, which is a coordinator that makes no more rooms for anybody until it is restarted.
+    // The endpoint takes no token -- it is the one that hands tokens out -- so the count is by
+    // address, which is all there is to go on.
+    let address = coordinator().await;
+
+    let mut codes = Vec::new();
+    for _ in 0..(alavez_server::rate::PER_WINDOW + 2) {
+        let (code, _) = request(address, "POST", "/api/rooms", &[], b"").await;
+        codes.push(code);
+    }
+
+    let made = codes.iter().filter(|&&c| c == 200).count();
+    assert_eq!(
+        made,
+        alavez_server::rate::PER_WINDOW as usize,
+        "it makes what the window allows and no more: {codes:?}"
+    );
+    assert!(
+        codes.iter().rev().take(2).all(|&c| c == 429),
+        "and says so with a status that means wait, not a status that means broken: {codes:?}"
+    );
+}

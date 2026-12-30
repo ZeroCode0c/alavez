@@ -29,14 +29,16 @@ use crate::msg::{RoomMsg, Stored};
 use crate::registry::{Refused, Registry};
 use crate::{room, ws};
 use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, Path, Query, State, WebSocketUpgrade};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, Path, Query, State, WebSocketUpgrade};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use proto::ids::{EntryId, RoomToken, ThumbnailId};
 use serde::{Deserialize, Serialize};
+use std::net::SocketAddr;
 use std::sync::Arc;
+use std::time::Instant;
 use tokio::sync::oneshot;
 use tower_http::services::{ServeDir, ServeFile};
 
@@ -117,7 +119,23 @@ fn token_of(headers: &HeaderMap, query: &Bearer) -> Option<RoomToken> {
 }
 
 /// Makes a room. One button, no form, nobody to ask.
-async fn make_room(State(registry): State<Arc<Registry>>) -> Response {
+///
+/// The only endpoint that takes no token, because the token is what it hands back -- so it is
+/// the whole of this coordinator's anonymous surface, and the one place a count per caller
+/// earns its keep (`docs/coordinator.md` §7). [`Limits::rooms`](crate::config::Limits::rooms)
+/// bounds how many rooms exist; this bounds who may have them, which is a different question and
+/// the one a script answers badly.
+async fn make_room(
+    State(registry): State<Arc<Registry>>,
+    ConnectInfo(from): ConnectInfo<SocketAddr>,
+) -> Response {
+    if !registry.may_make_room(from.ip(), Instant::now()) {
+        return (
+            StatusCode::TOO_MANY_REQUESTS,
+            "that is a lot of rooms; wait a minute",
+        )
+            .into_response();
+    }
     let Some(invite) = room::create(&registry) else {
         return (
             StatusCode::SERVICE_UNAVAILABLE,

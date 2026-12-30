@@ -17,6 +17,11 @@ What follows from that:
   matched, so a room reveals something about your filesystem layout to everyone in it.
 - **Run it on a network you trust**, or behind a reverse proxy that terminates TLS. A room
   on a public address with a guessable link is a room anybody can join.
+- **Making a room is the one thing a stranger can do.** It needs no token, because the token
+  is what it hands back, so it is counted per address: ten a minute, and the coordinator holds
+  at most a thousand rooms at once. Behind a reverse proxy every caller is the proxy, and a
+  forwarded header is only as true as whoever sets it — so limit room-making at the proxy
+  instead.
 
 If what is being shown would be damaged by a stranger holding the link, `alavez` is the
 wrong tool.

@@ -17,6 +17,7 @@
 use crate::config::Limits;
 use crate::ids;
 use crate::msg::RoomMsg;
+use crate::rate;
 use proto::ids::{RoomId, RoomToken, ThumbnailId};
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
@@ -57,6 +58,9 @@ pub struct Registry {
     thumbs: RwLock<HashMap<ThumbnailId, Thumb>>,
     attachments: ids::Attachments,
     limits: Limits,
+    /// How often one address may make rooms. Here because this is the shared place, not
+    /// because the registry has an opinion about it.
+    make_rate: rate::Rooms,
 }
 
 impl Registry {
@@ -68,7 +72,15 @@ impl Registry {
             thumbs: RwLock::new(HashMap::new()),
             attachments: ids::Attachments::new(),
             limits,
+            make_rate: rate::Rooms::default(),
         }
+    }
+
+    /// Whether this address may make a room now, counting it if so.
+    ///
+    /// Asked before a room is made, never afterwards: the point is to not make it.
+    pub fn may_make_room(&self, who: std::net::IpAddr, now: std::time::Instant) -> bool {
+        self.make_rate.allow(who, now)
     }
 
     /// The bounds it was built with.

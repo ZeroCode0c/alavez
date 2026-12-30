@@ -22,31 +22,28 @@
 //!   room, and the built room itself.
 //! - [`registry`] is the only thing that is shared, and the only lock.
 //! - [`align`] is the arithmetic that turns a correlation into a mapping, off the room's task.
+//! - [`rate`] counts room-making per address, for the one endpoint that takes no token.
 //! - [`ids`] mints what must not be guessable, which for a room token is the whole of its
 //!   security.
 //!
-//! # What this crate could not carry out
+//! # The one frame this crate addresses itself
 //!
-//! Two notes, kept here rather than in a commit message, because anybody wiring a client against
-//! this will meet both:
+//! [`proto::Rejection::Superseded`] is about a *connection*, not about a person: the socket it
+//! concerns is precisely the one that has just stopped being current. Addressing it to the
+//! member would tell the **new** socket it had been replaced, which a client treats as final, so
+//! reconnection would break outright. [`core_room::Effect::ToAttachment`] names the socket
+//! instead, and that is how it is sent.
 //!
-//! - **[`proto::ClientFrame::SetName`] is dropped.** `core` has no way to rename a member:
-//!   [`core_room::Member::rename`] exists but [`core_room::Room`] exposes its roster only by
-//!   shared reference, so a server cannot reach it. Renaming would be a decision and decisions
-//!   belong in `core`, so this is left undone rather than worked around here. Names still arrive
-//!   with `Hello`.
-//! - **[`proto::Rejection::Superseded`] is routed by this crate, not by the effect.**
-//!   [`core_room::Effect::ToMember`] addresses a person, and a person's connections are
-//!   whichever are current — but the connection this concerns is precisely the one that has just
-//!   stopped being current. Sending it where the effect says would tell the *new* socket it had
-//!   been replaced, which is the opposite of what happened, so [`room`] notes which connection is
-//!   about to be displaced and sends it there. An `Effect::ToAttachment` would make this exact.
+//! Everything else that arrives is answered by `core`. [`proto::ClientFrame::SetName`] once was
+//! not -- a rename is a decision, and `core` had no way to make one -- and that is now
+//! [`core_room::Room::set_name`], not something worked around here.
 
 pub mod align;
 pub mod config;
 pub mod http;
 pub mod ids;
 pub mod msg;
+pub mod rate;
 pub mod registry;
 pub mod room;
 pub mod ws;
@@ -99,9 +96,16 @@ impl Listening {
     /// If the listener fails.
     pub async fn serve(self) -> std::io::Result<()> {
         let router = http::router(Arc::clone(&self.registry), &self.config);
-        axum::serve(self.listener, router)
-            .with_graceful_shutdown(interrupted())
-            .await
+        // With connect info, because the one endpoint that takes no token counts callers by
+        // address. Behind a reverse proxy every caller is the proxy: a forwarded header is not
+        // read here, since trusting one a caller sets is the same as not counting at all, so an
+        // operator who puts this behind a proxy limits room-making there.
+        axum::serve(
+            self.listener,
+            router.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .with_graceful_shutdown(interrupted())
+        .await
     }
 }
 

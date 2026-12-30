@@ -1,7 +1,7 @@
 use super::*;
 use proto::frames::Rejection;
-use proto::room::Holding;
 use proto::ids::Epoch;
+use proto::room::Holding;
 
 const SECOND: i64 = 10_000_000;
 
@@ -90,7 +90,10 @@ fn an_hour_and_a_half_of_playing_needs_no_ticks_at_all() {
     let mut room = populated(2, now);
     room.add_entries(
         &member(1),
-        vec![(entry_id(1), film("La ciudad", "aaaa0000bbbb1111", "/f/a.mkv", 7_200))],
+        vec![(
+            entry_id(1),
+            film("La ciudad", "aaaa0000bbbb1111", "/f/a.mkv", 7_200),
+        )],
         now,
     );
     room.play(&entry_id(1), ContentTicks(0), now);
@@ -119,7 +122,10 @@ fn playback_is_anchored_to_the_moment_everybody_was_told() {
     let mut room = populated(2, now);
     room.add_entries(
         &member(1),
-        vec![(entry_id(1), film("A", "aaaa0000bbbb1111", "/f/a.mkv", 7_200))],
+        vec![(
+            entry_id(1),
+            film("A", "aaaa0000bbbb1111", "/f/a.mkv", 7_200),
+        )],
         now,
     );
     room.play(&entry_id(1), ContentTicks(0), now);
@@ -183,7 +189,10 @@ fn waiting_for_somebody_to_buffer_ends_whether_they_are_ready_or_not() {
     let mut room = populated(2, now);
     room.add_entries(
         &member(1),
-        vec![(entry_id(1), film("A", "aaaa0000bbbb1111", "/f/a.mkv", 7_200))],
+        vec![(
+            entry_id(1),
+            film("A", "aaaa0000bbbb1111", "/f/a.mkv", 7_200),
+        )],
         now,
     );
     room.play(&entry_id(1), ContentTicks(0), now);
@@ -195,7 +204,7 @@ fn waiting_for_somebody_to_buffer_ends_whether_they_are_ready_or_not() {
     room.buffering(&member(2), true, stuck);
     assert!(matches!(room.playback(), Playback::Waiting { .. }));
 
-    room.tick(stuck + MAX_WAIT - Duration::from_millis(1));
+    room.tick(stuck + MAX_WAIT.saturating_sub(Duration::from_millis(1)));
     assert!(
         matches!(room.playback(), Playback::Waiting { .. }),
         "it gave up on them early"
@@ -302,7 +311,9 @@ fn an_identical_rip_needs_no_audio_work() {
         "the hashes match, so there is nothing to correlate"
     );
     assert!(
-        !effects.iter().any(|e| matches!(e, Effect::Correlate { .. })),
+        !effects
+            .iter()
+            .any(|e| matches!(e, Effect::Correlate { .. })),
         "it correlated two identical files"
     );
 }
@@ -362,7 +373,12 @@ fn a_shift_set_by_hand_survives_the_file_being_declared_again() {
     room.set_manual_offset(&member(2), &entry_id(1), ContentTicks(3 * SECOND), now);
 
     // They reconnect and their agent declares the same file again.
-    room.declare(&member(2), &entry_id(1), &declaration, now + Duration::from_secs(10));
+    room.declare(
+        &member(2),
+        &entry_id(1),
+        &declaration,
+        now + Duration::from_secs(10),
+    );
 
     assert_eq!(
         room.playlist()[0].holders[&member(2)].manual,
@@ -380,7 +396,10 @@ fn the_clock_must_be_somebody_who_can_play_what_is_playing() {
     // 1 brings it; 2 declares a copy that is nothing like it.
     room.add_entries(
         &member(1),
-        vec![(entry_id(1), film("A", "aaaa0000bbbb1111", "/f/a.mkv", 7_200))],
+        vec![(
+            entry_id(1),
+            film("A", "aaaa0000bbbb1111", "/f/a.mkv", 7_200),
+        )],
         now,
     );
     room.declare(
@@ -410,7 +429,14 @@ fn the_clock_must_be_somebody_who_can_play_what_is_playing() {
 fn somebody_without_an_agent_is_present_but_cannot_lead() {
     let now = Instant::now();
     let mut room = new_room(now);
-    room.hello(None, member(1), "p1".into(), AttachmentKind::Room, AttachmentId(1), now);
+    room.hello(
+        None,
+        member(1),
+        "p1".into(),
+        AttachmentKind::Room,
+        AttachmentId(1),
+        now,
+    );
 
     room.tick(now + Duration::from_millis(10));
 
@@ -427,7 +453,14 @@ fn a_heartbeat_from_an_old_epoch_is_refused() {
     let now = Instant::now();
     let mut room = populated(2, now);
 
-    let effects = room.heartbeat(&member(1), Epoch(99), &entry_id(1), ContentTicks(0), true, now);
+    let effects = room.heartbeat(
+        &member(1),
+        Epoch(99),
+        &entry_id(1),
+        ContentTicks(0),
+        true,
+        now,
+    );
 
     assert!(
         effects.iter().any(|e| matches!(
@@ -457,9 +490,11 @@ fn removing_what_is_playing_stops_it() {
     let effects = room.remove_entry(&entry_id(1), now + Duration::from_secs(1));
 
     assert_eq!(room.playback(), &Playback::Idle);
-    assert!(acts(&effects)
-        .iter()
-        .any(|c| matches!(c, proto::frames::Command::Stop)));
+    assert!(
+        acts(&effects)
+            .iter()
+            .any(|c| matches!(c, proto::frames::Command::Stop))
+    );
     assert!(room.playlist().is_empty());
 }
 
@@ -534,8 +569,16 @@ fn a_room_everybody_dropped_out_of_keeps_the_playlist_for_a_while() {
         room.detach(AttachmentId(at), now);
     }
 
-    assert!(!room.tick(now + Duration::from_secs(600)).contains(&Effect::Wipe));
-    assert_eq!(room.playlist().len(), 1, "the evening's playlist went early");
+    assert!(
+        !room
+            .tick(now + Duration::from_secs(600))
+            .contains(&Effect::Wipe)
+    );
+    assert_eq!(
+        room.playlist().len(),
+        1,
+        "the evening's playlist went early"
+    );
     assert!(room.tick(now + SETTLE).contains(&Effect::Wipe));
 }
 
@@ -564,7 +607,10 @@ fn dropping_out_and_coming_back_keeps_everything() {
     assert_eq!(who, member(1), "they came back as somebody else");
     assert_eq!(arrival, Arrival::Returned);
     assert_eq!(room.roster().len(), 2, "a ghost was left behind");
-    assert!(room.playlist()[0].playable_by(&member(1)), "their copy was forgotten");
+    assert!(
+        room.playlist()[0].playable_by(&member(1)),
+        "their copy was forgotten"
+    );
 }
 
 // ---- the snapshot -------------------------------------------------------------------
@@ -600,7 +646,11 @@ fn the_snapshot_is_the_same_for_everybody_and_carries_the_paths() {
         "the room cannot show which copy each member matched: {paths:?}"
     );
     // Nothing in it is rendered per recipient: there is no colour, only who holds what.
-    assert_eq!(snapshot, room.snapshot(now), "the snapshot is not a function of the reader");
+    assert_eq!(
+        snapshot,
+        room.snapshot(now),
+        "the snapshot is not a function of the reader"
+    );
 }
 
 #[test]
@@ -653,8 +703,8 @@ fn a_stranger_cannot_add_to_a_playlist_they_are_not_in() {
         now,
     );
 
-    assert!(effects.is_empty());
-    assert!(room.playlist().is_empty());
+    assert_eq!(effects.len(), 0, "a stranger's entries change nothing");
+    assert_eq!(room.playlist().len(), 0);
 }
 
 // ---- the file dialog, and the room's own voice ----------------------------------------
@@ -668,10 +718,7 @@ fn the_dialog_request_reaches_the_agent_and_nothing_else() {
 
     assert_eq!(
         effects,
-        vec![Effect::ToAgent(
-            member(1),
-            Box::new(ServerFrame::Pick)
-        )],
+        vec![Effect::ToAgent(member(1), Box::new(ServerFrame::Pick))],
         "the browser has no business opening a file dialog"
     );
 }
@@ -680,10 +727,17 @@ fn the_dialog_request_reaches_the_agent_and_nothing_else() {
 fn asking_for_a_dialog_with_no_agent_attached_asks_nobody() {
     let now = Instant::now();
     let mut room = new_room(now);
-    room.hello(None, member(1), "p1".into(), AttachmentKind::Room, AttachmentId(1), now);
+    room.hello(
+        None,
+        member(1),
+        "p1".into(),
+        AttachmentKind::Room,
+        AttachmentId(1),
+        now,
+    );
 
-    assert!(room.pick_files(&member(1)).is_empty());
-    assert!(room.pick_files(&member(9)).is_empty(), "nor for a stranger");
+    assert_eq!(room.pick_files(&member(1)).len(), 0);
+    assert_eq!(room.pick_files(&member(9)).len(), 0, "nor for a stranger");
 }
 
 #[test]
@@ -699,7 +753,7 @@ fn the_room_names_who_it_is_talking_about_without_speaking_as_them() {
         .filter(|l| l.from.is_none())
         .collect();
 
-    assert!(!narration.is_empty());
+    assert!(!narration.is_empty(), "the room narrated nothing at all");
     for line in &narration {
         assert_eq!(
             line.about,
@@ -727,7 +781,11 @@ fn a_member_cannot_put_words_in_the_rooms_mouth() {
         .find(|l| l.text == "room.memberLeft")
         .expect("the line was said");
 
-    assert_eq!(forged.from, Some(member(1)), "a member's line lost its author");
+    assert_eq!(
+        forged.from,
+        Some(member(1)),
+        "a member's line lost its author"
+    );
     assert_eq!(forged.about, None, "a member's line gained a subject");
 }
 
@@ -738,7 +796,10 @@ fn watching(now: Instant) -> (Room, Instant) {
     let mut room = populated(2, now);
     room.add_entries(
         &member(1),
-        vec![(entry_id(1), film("A", "aaaa0000bbbb1111", "/f/a.mkv", 7_200))],
+        vec![(
+            entry_id(1),
+            film("A", "aaaa0000bbbb1111", "/f/a.mkv", 7_200),
+        )],
         now,
     );
     room.play(&entry_id(1), ContentTicks(0), now);
@@ -747,7 +808,11 @@ fn watching(now: Instant) -> (Room, Instant) {
     };
     room.tick(until);
     assert!(matches!(room.playback(), Playback::Playing { .. }));
-    assert_eq!(room.leader(), Some(&member(1)), "the test needs a known leader");
+    assert_eq!(
+        room.leader(),
+        Some(&member(1)),
+        "the test needs a known leader"
+    );
     (room, until)
 }
 
@@ -762,7 +827,12 @@ fn a_leader_a_little_out_does_not_move_the_room() {
     let at = started + Duration::from_secs(60);
     let derived = room.playback().position(at).expect("playing");
 
-    let effects = beat(&mut room, &member(1), ContentTicks(derived.0 + 100 * 10_000), at);
+    let effects = beat(
+        &mut room,
+        &member(1),
+        ContentTicks(derived.0 + 100 * 10_000),
+        at,
+    );
 
     assert!(
         !effects.iter().any(|e| matches!(e, Effect::Broadcast(f)
@@ -782,9 +852,9 @@ fn a_leader_genuinely_adrift_becomes_the_clock() {
 
     let synced = effects.iter().find_map(|e| match e {
         Effect::Broadcast(f) => match f.as_ref() {
-            ServerFrame::Act(proto::frames::Command::Sync { position, entry, .. }) => {
-                Some((*position, entry.clone()))
-            }
+            ServerFrame::Act(proto::frames::Command::Sync {
+                position, entry, ..
+            }) => Some((*position, entry.clone())),
             _ => None,
         },
         _ => None,
@@ -872,7 +942,14 @@ fn somebody_who_arrived_without_a_name_can_still_get_one() {
     // nowhere, so they were called the placeholder for the rest of the evening.
     let now = Instant::now();
     let mut room = new_room(now);
-    room.hello(None, member(1), "Guest".into(), AttachmentKind::Room, AttachmentId(1), now);
+    room.hello(
+        None,
+        member(1),
+        "Guest".into(),
+        AttachmentKind::Room,
+        AttachmentId(1),
+        now,
+    );
 
     let effects = room.set_name(&member(1), "Marco", now);
 
@@ -889,7 +966,10 @@ fn a_name_is_trimmed_and_an_empty_one_is_refused() {
         renamed_to(&room.set_name(&member(1), "   Marco  ", now)).as_deref(),
         Some("Marco")
     );
-    assert!(room.set_name(&member(1), "   ", now).is_empty(), "a room cannot draw a blank");
+    assert!(
+        room.set_name(&member(1), "   ", now).is_empty(),
+        "a room cannot draw a blank"
+    );
     assert_eq!(room.roster().get(&member(1)).unwrap().name(), "Marco");
 }
 
@@ -900,7 +980,15 @@ fn a_name_cannot_be_made_long_enough_to_wreck_everybody_elses_room() {
 
     room.set_name(&member(1), &"a".repeat(10_000), now);
 
-    assert_eq!(room.roster().get(&member(1)).unwrap().name().chars().count(), MAX_NAME);
+    assert_eq!(
+        room.roster()
+            .get(&member(1))
+            .unwrap()
+            .name()
+            .chars()
+            .count(),
+        MAX_NAME
+    );
 }
 
 #[test]
@@ -909,14 +997,17 @@ fn renaming_to_the_same_thing_says_nothing() {
     let mut room = populated(1, now);
     room.set_name(&member(1), "Marco", now);
 
-    assert!(room.set_name(&member(1), "Marco", now).is_empty(), "it told the room twice");
+    assert!(
+        room.set_name(&member(1), "Marco", now).is_empty(),
+        "it told the room twice"
+    );
 }
 
 #[test]
 fn a_stranger_has_no_name_to_change() {
     let now = Instant::now();
     let mut room = populated(1, now);
-    assert!(room.set_name(&member(42), "Marco", now).is_empty());
+    assert_eq!(room.set_name(&member(42), "Marco", now).len(), 0);
 }
 
 #[test]
@@ -961,26 +1052,48 @@ fn arriving_and_dropping_out_are_announced_without_waiting_for_a_snapshot() {
     let mut room = new_room(now);
 
     let (_, _, arrival) = room.hello(
-        None, member(1), "Marco".into(), AttachmentKind::Room, AttachmentId(1), now,
+        None,
+        member(1),
+        "Marco".into(),
+        AttachmentKind::Room,
+        AttachmentId(1),
+        now,
     );
-    assert!(renamed_to(&arrival).is_some(), "nobody was told anybody had arrived");
+    assert!(
+        renamed_to(&arrival).is_some(),
+        "nobody was told anybody had arrived"
+    );
 
     let gone = room.detach(AttachmentId(1), now);
-    assert!(renamed_to(&gone).is_some(), "nobody was told anybody had dropped out");
+    assert!(
+        renamed_to(&gone).is_some(),
+        "nobody was told anybody had dropped out"
+    );
 }
 
 #[test]
 fn a_room_has_no_name_until_somebody_gives_it_one() {
     let now = Instant::now();
     let mut room = populated(1, now);
-    assert_eq!(room.snapshot(now).name, None, "it invented a name nobody asked for");
+    assert_eq!(
+        room.snapshot(now).name,
+        None,
+        "it invented a name nobody asked for"
+    );
 
     room.set_room_name("Noche de Code Geass", now);
-    assert_eq!(room.snapshot(now).name.as_deref(), Some("Noche de Code Geass"));
+    assert_eq!(
+        room.snapshot(now).name.as_deref(),
+        Some("Noche de Code Geass")
+    );
 
     // Anybody may take it away again, because there is nobody who may not.
     room.set_room_name("   ", now);
-    assert_eq!(room.snapshot(now).name, None, "an empty name was kept as a blank");
+    assert_eq!(
+        room.snapshot(now).name,
+        None,
+        "an empty name was kept as a blank"
+    );
 }
 
 #[test]
@@ -988,7 +1101,7 @@ fn naming_the_room_the_same_thing_twice_says_nothing() {
     let now = Instant::now();
     let mut room = populated(1, now);
     room.set_room_name("Cine", now);
-    assert!(room.set_room_name("Cine", now).is_empty());
+    assert_eq!(room.set_room_name("Cine", now).len(), 0);
 }
 
 // ---- a member hears its own standing ------------------------------------------------
@@ -1017,7 +1130,10 @@ fn the_person_whose_copy_it_is_is_told_so_and_not_only_the_room() {
     let mut room = populated(2, now);
     room.add_entries(
         &member(1),
-        vec![(entry_id(1), film("La ciudad", "aaaa0000bbbb1111", "/f/a.mkv", 7_200))],
+        vec![(
+            entry_id(1),
+            film("La ciudad", "aaaa0000bbbb1111", "/f/a.mkv", 7_200),
+        )],
         now,
     );
 
@@ -1049,7 +1165,10 @@ fn a_copy_the_room_refuses_is_told_to_the_one_person_who_can_act_on_it() {
     let mut room = populated(2, now);
     room.add_entries(
         &member(1),
-        vec![(entry_id(1), film("La ciudad", "aaaa0000bbbb1111", "/f/a.mkv", 7_200))],
+        vec![(
+            entry_id(1),
+            film("La ciudad", "aaaa0000bbbb1111", "/f/a.mkv", 7_200),
+        )],
         now,
     );
 
@@ -1067,9 +1186,7 @@ fn a_copy_the_room_refuses_is_told_to_the_one_person_who_can_act_on_it() {
     );
 
     assert_eq!(
-        statuses(&effects, &member(2))
-            .first()
-            .map(|h| h.holding),
+        statuses(&effects, &member(2)).first().map(|h| h.holding),
         Some(Holding::DurationMismatch),
         "the verdict reaches the person who picked the file, as a verdict"
     );
@@ -1085,7 +1202,10 @@ fn the_room_measuring_your_copy_is_something_you_are_told_about() {
     let mut room = populated(2, now);
     room.add_entries(
         &member(1),
-        vec![(entry_id(1), film("La ciudad", "aaaa0000bbbb1111", "/f/a.mkv", 7_200))],
+        vec![(
+            entry_id(1),
+            film("La ciudad", "aaaa0000bbbb1111", "/f/a.mkv", 7_200),
+        )],
         now,
     );
     room.declare(
@@ -1104,9 +1224,7 @@ fn the_room_measuring_your_copy_is_something_you_are_told_about() {
     let effects = room.features_arrived(&entry_id(1), now);
 
     assert_eq!(
-        statuses(&effects, &member(2))
-            .first()
-            .map(|h| h.holding),
+        statuses(&effects, &member(2)).first().map(|h| h.holding),
         Some(Holding::Aligning),
         "the member whose copy is being measured is told that it is"
     );
@@ -1118,7 +1236,10 @@ fn giving_up_on_a_copy_is_said_to_its_owner_too() {
     let mut room = populated(2, now);
     room.add_entries(
         &member(1),
-        vec![(entry_id(1), film("La ciudad", "aaaa0000bbbb1111", "/f/a.mkv", 7_200))],
+        vec![(
+            entry_id(1),
+            film("La ciudad", "aaaa0000bbbb1111", "/f/a.mkv", 7_200),
+        )],
         now,
     );
     room.declare(

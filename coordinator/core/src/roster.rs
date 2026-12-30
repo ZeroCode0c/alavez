@@ -213,7 +213,9 @@ impl Roster {
             return Vacancy::Occupied;
         }
         match self.last_departure {
-            Some(Departure { deliberate: true, .. }) => Vacancy::Closed,
+            Some(Departure {
+                deliberate: true, ..
+            }) => Vacancy::Closed,
             Some(Departure { at, .. }) => Vacancy::Abandoned { since: at },
             // Made and never joined: it has been waiting since it was made.
             None => Vacancy::Abandoned {
@@ -315,7 +317,11 @@ mod tests {
         );
 
         assert_eq!(who, id(1));
-        assert_eq!(what, Arrival::Attached, "not Returned: they never went anywhere");
+        assert_eq!(
+            what,
+            Arrival::Attached,
+            "not Returned: they never went anywhere"
+        );
         assert_eq!(roster.len(), 1);
         assert!(roster.get(&id(1)).unwrap().attachments().has_agent());
     }
@@ -349,7 +355,10 @@ mod tests {
 
         assert_eq!(roster.len(), 2, "two hours later they are still listed");
         assert_eq!(roster.vacancy(), Vacancy::Occupied);
-        assert!(!roster.should_wipe(much_later, SETTLE), "somebody is still here");
+        assert!(
+            !roster.should_wipe(much_later, SETTLE),
+            "somebody is still here"
+        );
         assert!(roster.get(&id(1)).unwrap().abandoned_since().is_some());
     }
 
@@ -363,7 +372,10 @@ mod tests {
 
         assert!(roster.is_empty());
         assert_eq!(roster.vacancy(), Vacancy::Closed);
-        assert!(roster.should_wipe(now, SETTLE), "they pressed the button, they meant it");
+        assert!(
+            roster.should_wipe(now, SETTLE),
+            "they pressed the button, they meant it"
+        );
     }
 
     #[test]
@@ -378,7 +390,11 @@ mod tests {
 
         roster.leave(&id(3), now + Duration::from_secs(10));
 
-        assert_eq!(roster.len(), 2, "the two who dropped out are still on the list");
+        assert_eq!(
+            roster.len(),
+            2,
+            "the two who dropped out are still on the list"
+        );
         assert_eq!(roster.vacancy(), Vacancy::Closed);
         assert!(
             roster.should_wipe(now + Duration::from_secs(10), SETTLE),
@@ -436,7 +452,10 @@ mod tests {
         }
         let back = now + Duration::from_secs(40);
 
-        assert!(!roster.should_wipe(back, SETTLE), "still inside the settling window");
+        assert!(
+            !roster.should_wipe(back, SETTLE),
+            "still inside the settling window"
+        );
 
         for i in 1..=3 {
             roster.arrive(
@@ -450,7 +469,11 @@ mod tests {
         }
 
         assert_eq!(roster.len(), 3, "the same three people");
-        assert_eq!(roster.vacancy(), Vacancy::Occupied, "the room is alive again");
+        assert_eq!(
+            roster.vacancy(),
+            Vacancy::Occupied,
+            "the room is alive again"
+        );
         assert!(!roster.should_wipe(back + Duration::from_secs(3_600), SETTLE));
     }
 

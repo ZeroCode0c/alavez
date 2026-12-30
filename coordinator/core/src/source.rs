@@ -171,9 +171,10 @@ impl SourceState {
                 true
             }
             // Already measuring, measured recently, or nothing to measure against.
-            Self::Aligning { .. } | Self::Aligned { .. } | Self::Exact | Self::Incompatible { .. } => {
-                false
-            }
+            Self::Aligning { .. }
+            | Self::Aligned { .. }
+            | Self::Exact
+            | Self::Incompatible { .. } => false,
         }
     }
 
@@ -241,7 +242,9 @@ impl SourceState {
             Self::Exact => Self::Exact,
             Self::Incompatible { reason } => Self::Incompatible { reason },
             Self::NeedsAlignment { attempts, .. } => Self::NeedsAlignment { map, attempts },
-            Self::Aligning { attempts, since, .. } => Self::Aligning {
+            Self::Aligning {
+                attempts, since, ..
+            } => Self::Aligning {
                 map,
                 attempts,
                 since,
@@ -299,7 +302,11 @@ mod tests {
             ContentTicks(HOUR),
             None,
         );
-        assert_eq!(state, SourceState::Exact, "the hash comparison ignores case");
+        assert_eq!(
+            state,
+            SourceState::Exact,
+            "the hash comparison ignores case"
+        );
     }
 
     #[test]
@@ -319,7 +326,10 @@ mod tests {
     #[test]
     fn a_short_entry_gets_ten_seconds_of_slack_not_two_per_cent() {
         let minute = ContentTicks(60 * SECOND);
-        assert!(duration_matches(LocalTicks(69 * SECOND), minute), "9 s out of a minute");
+        assert!(
+            duration_matches(LocalTicks(69 * SECOND), minute),
+            "9 s out of a minute"
+        );
         assert!(!duration_matches(LocalTicks(80 * SECOND), minute));
     }
 
@@ -333,7 +343,10 @@ mod tests {
 
         assert!(state.begin_alignment(now), "the first sample starts one");
         assert!(matches!(state, SourceState::Aligning { .. }));
-        assert!(!state.begin_alignment(now), "the second is refused by the type, not by a flag");
+        assert!(
+            !state.begin_alignment(now),
+            "the second is refused by the type, not by a flag"
+        );
     }
 
     #[test]
@@ -441,8 +454,14 @@ mod tests {
         // person was told nothing about why the file they picked was not taken — the one case
         // where they can actually do something about it.
         for (reason, holding) in [
-            (IncompatibleReason::DurationMismatch, Holding::DurationMismatch),
-            (IncompatibleReason::AlignmentFailed, Holding::AlignmentFailed),
+            (
+                IncompatibleReason::DurationMismatch,
+                Holding::DurationMismatch,
+            ),
+            (
+                IncompatibleReason::AlignmentFailed,
+                Holding::AlignmentFailed,
+            ),
         ] {
             assert_eq!(SourceState::Incompatible { reason }.to_wire(), holding);
         }

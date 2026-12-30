@@ -198,7 +198,7 @@ impl Task {
                 features,
                 reply,
             } => {
-                let (outcome, effects) = self.take_track(entry, features, now);
+                let (outcome, effects) = self.take_track(&entry, features, now);
                 let _ = reply.send(outcome);
                 effects
             }
@@ -230,7 +230,7 @@ impl Task {
             now,
         );
 
-        self.to_attachment(
+        self.send_to_attachment(
             at,
             &ServerFrame::Welcome {
                 member: who,
@@ -244,7 +244,6 @@ impl Task {
         effects
     }
 
-
     // ---- frames -----------------------------------------------------------------------
 
     /// Hands a frame to the room, if the connection it came from is still the member's.
@@ -257,14 +256,16 @@ impl Task {
         };
 
         match frame {
-            // Saying hello twice on one socket is harmless and changes nothing, which is what
-            // makes reconnection dull.
-            ClientFrame::Hello { .. } | ClientFrame::Pong => Vec::new(),
+            // Nothing for the room in any of these. Hello twice on one socket is harmless and
+            // changes nothing, which is what makes reconnection dull; `Pong` is liveness, which
+            // the connection tracks; and a `TimeRequest` is answered by the connection itself,
+            // because it needs the clock and not the room.
+            ClientFrame::Hello { .. } | ClientFrame::Pong | ClientFrame::TimeRequest { .. } => {
+                Vec::new()
+            }
             ClientFrame::Leave => self.room.leave(&who, now),
-            // Answered by the connection itself: it needs the clock, not the room.
-            ClientFrame::TimeRequest { .. } => Vec::new(),
             ClientFrame::Resync => {
-                self.to_attachment(
+                self.send_to_attachment(
                     at,
                     &ServerFrame::Snapshot {
                         snapshot: Box::new(self.room.snapshot(now)),
@@ -286,8 +287,7 @@ impl Task {
             }
             ClientFrame::MoveEntry { entry, to } => self.room.move_entry(&entry, usize::from(to)),
             ClientFrame::Play { entry, from } => {
-                self.room
-                    .play(&entry, from.unwrap_or(ContentTicks(0)), now)
+                self.room.play(&entry, from.unwrap_or(ContentTicks(0)), now)
             }
             ClientFrame::Pause => self.room.pause(now),
             ClientFrame::Resume => self.room.resume(now),
@@ -301,7 +301,7 @@ impl Task {
                 local_start,
                 features,
             } => {
-                self.take_sample(&who, entry, local_start, features);
+                self.take_sample(&who, &entry, local_start, features);
                 Vec::new()
             }
             ClientFrame::SetManualOffset { entry, offset } => {
@@ -335,7 +335,7 @@ impl Task {
     fn take_sample(
         &mut self,
         who: &MemberId,
-        entry: EntryId,
+        entry: &EntryId,
         local_start: LocalTicks,
         features: Vec<f32>,
     ) {
@@ -351,7 +351,7 @@ impl Task {
             },
         );
         if self.awaiting.remove(&key) {
-            self.correlate(&entry, who);
+            self.correlate(entry, who);
         }
     }
 
@@ -403,18 +403,18 @@ impl Task {
     /// Keeps an uploaded feature track, which is what makes an entry alignable.
     fn take_track(
         &mut self,
-        entry: EntryId,
+        entry: &EntryId,
         features: Arc<[f32]>,
         now: Instant,
     ) -> (Stored, Vec<Effect>) {
-        if !self.room.playlist().iter().any(|e| e.id == entry) {
+        if !self.room.playlist().iter().any(|e| &e.id == entry) {
             return (Stored::UnknownEntry, Vec::new());
         }
-        if !self.tracks.contains_key(&entry) && self.tracks.len() >= self.limits.tracks_per_room {
+        if !self.tracks.contains_key(entry) && self.tracks.len() >= self.limits.tracks_per_room {
             return (Stored::TooMany, Vec::new());
         }
         self.tracks.insert(entry.clone(), features);
-        (Stored::Taken, self.room.features_arrived(&entry, now))
+        (Stored::Taken, self.room.features_arrived(entry, now))
     }
 
     /// Lets go of everything that was only about one entry.
@@ -436,11 +436,11 @@ impl Task {
         loop {
             while let Some(effect) = queue.pop_front() {
                 match effect {
-                    Effect::Broadcast(frame) => self.to_everybody(&frame),
-                    Effect::ToMember(who, frame) => self.to_member(&who, &frame),
-                    Effect::ToAgent(who, frame) => self.to_agent(&who, &frame),
+                    Effect::Broadcast(frame) => self.send_to_everybody(&frame),
+                    Effect::ToMember(who, frame) => self.send_to_member(&who, &frame),
+                    Effect::ToAgent(who, frame) => self.send_to_agent(&who, &frame),
                     Effect::ToAttachment(at, frame) => {
-                        self.to_attachment(at, &frame);
+                        self.send_to_attachment(at, &frame);
                         // Dropping its sender closes the socket once what is queued has gone.
                         self.outboxes.remove(&at);
                     }
@@ -470,22 +470,22 @@ impl Task {
     }
 
     /// Sends to every attached connection.
-    fn to_everybody(&mut self, frame: &ServerFrame) {
+    fn send_to_everybody(&mut self, frame: &ServerFrame) {
         let ids: Vec<AttachmentId> = self.outboxes.keys().copied().collect();
         for at in ids {
-            self.to_attachment(at, frame);
+            self.send_to_attachment(at, frame);
         }
     }
 
     /// Sends to one member, on every connection they have.
-    fn to_member(&mut self, who: &MemberId, frame: &ServerFrame) {
+    fn send_to_member(&mut self, who: &MemberId, frame: &ServerFrame) {
         let Some(member) = self.room.roster().get(who) else {
             return;
         };
         let attachments = *member.attachments();
         for kind in [AttachmentKind::Room, AttachmentKind::Agent] {
             if let Some(at) = attachments.current(kind) {
-                self.to_attachment(at, frame);
+                self.send_to_attachment(at, frame);
             }
         }
     }
@@ -494,14 +494,14 @@ impl Task {
     ///
     /// The agent is the only half of a member that touches files, so a frame meant for it must
     /// not also reach the browser beside it.
-    fn to_agent(&mut self, who: &MemberId, frame: &ServerFrame) {
+    fn send_to_agent(&mut self, who: &MemberId, frame: &ServerFrame) {
         let agent = self
             .room
             .roster()
             .get(who)
             .and_then(|member| member.attachments().current(AttachmentKind::Agent));
         if let Some(at) = agent {
-            self.to_attachment(at, frame);
+            self.send_to_attachment(at, frame);
         }
     }
 
@@ -509,7 +509,7 @@ impl Task {
     ///
     /// Never waits: a slow or dead client fills its own queue and is let go of, because the one
     /// thing it must not be able to do is hold up the room (§6).
-    fn to_attachment(&mut self, at: AttachmentId, frame: &ServerFrame) {
+    fn send_to_attachment(&mut self, at: AttachmentId, frame: &ServerFrame) {
         let Some(outbox) = self.outboxes.get(&at) else {
             return;
         };
@@ -526,6 +526,6 @@ impl Task {
         let frame = ServerFrame::Snapshot {
             snapshot: Box::new(self.room.snapshot(now)),
         };
-        self.to_everybody(&frame);
+        self.send_to_everybody(&frame);
     }
 }

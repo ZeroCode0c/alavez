@@ -137,12 +137,32 @@ mod tests {
 
     #[test]
     fn every_term_pulls_the_way_it_should() {
-        let base = score(Some(&metrics(8.0, 1.0, 0, false)), &SourceState::Exact, 100.0);
+        let base = score(
+            Some(&metrics(8.0, 1.0, 0, false)),
+            &SourceState::Exact,
+            100.0,
+        );
 
-        let worse_rtt = score(Some(&metrics(80.0, 1.0, 0, false)), &SourceState::Exact, 100.0);
-        let worse_jitter = score(Some(&metrics(8.0, 20.0, 0, false)), &SourceState::Exact, 100.0);
-        let buffering = score(Some(&metrics(8.0, 1.0, 2, false)), &SourceState::Exact, 100.0);
-        let battery = score(Some(&metrics(8.0, 1.0, 0, true)), &SourceState::Exact, 100.0);
+        let worse_rtt = score(
+            Some(&metrics(80.0, 1.0, 0, false)),
+            &SourceState::Exact,
+            100.0,
+        );
+        let worse_jitter = score(
+            Some(&metrics(8.0, 20.0, 0, false)),
+            &SourceState::Exact,
+            100.0,
+        );
+        let buffering = score(
+            Some(&metrics(8.0, 1.0, 2, false)),
+            &SourceState::Exact,
+            100.0,
+        );
+        let battery = score(
+            Some(&metrics(8.0, 1.0, 0, true)),
+            &SourceState::Exact,
+            100.0,
+        );
 
         assert!(worse_rtt < base);
         assert!(worse_jitter < base);
@@ -154,8 +174,16 @@ mod tests {
     fn jitter_costs_four_times_what_latency_does() {
         // A steady slow line keeps the time better than a fast erratic one, which is the whole
         // reason the two are weighted differently.
-        let slow_and_steady = score(Some(&metrics(120.0, 2.0, 0, false)), &SourceState::Exact, 100.0);
-        let fast_and_erratic = score(Some(&metrics(20.0, 40.0, 0, false)), &SourceState::Exact, 100.0);
+        let slow_and_steady = score(
+            Some(&metrics(120.0, 2.0, 0, false)),
+            &SourceState::Exact,
+            100.0,
+        );
+        let fast_and_erratic = score(
+            Some(&metrics(20.0, 40.0, 0, false)),
+            &SourceState::Exact,
+            100.0,
+        );
         assert!(
             slow_and_steady > fast_and_erratic,
             "steady {slow_and_steady} should beat erratic {fast_and_erratic}"
@@ -186,17 +214,26 @@ mod tests {
     #[test]
     fn nonsense_measurements_do_not_poison_the_arithmetic() {
         for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -5.0, 1e12] {
-            let s = score(Some(&metrics(bad, bad, 0, false)), &SourceState::Exact, 100.0);
+            let s = score(
+                Some(&metrics(bad, bad, 0, false)),
+                &SourceState::Exact,
+                100.0,
+            );
             assert!(s.is_finite(), "{bad} produced {s}");
             let t = tolerance_ms(Some(&metrics(bad, bad, 0, false)), 100.0);
-            assert!((MIN_TOLERANCE_MS..=MAX_TOLERANCE_MS).contains(&t), "{bad} produced {t}");
+            assert!(
+                (MIN_TOLERANCE_MS..=MAX_TOLERANCE_MS).contains(&t),
+                "{bad} produced {t}"
+            );
         }
     }
 
     #[test]
     fn tolerance_stays_inside_its_bounds() {
         assert!((tolerance_ms(Some(&metrics(0.0, 0.0, 0, false)), 0.0) - 150.0).abs() < 1e-9);
-        assert!((tolerance_ms(Some(&metrics(9999.0, 9999.0, 0, false)), 0.0) - 1500.0).abs() < 1e-9);
+        assert!(
+            (tolerance_ms(Some(&metrics(9999.0, 9999.0, 0, false)), 0.0) - 1500.0).abs() < 1e-9
+        );
     }
 
     #[test]

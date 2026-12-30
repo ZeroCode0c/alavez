@@ -20,8 +20,8 @@
 //! is how much of a buffer to read.
 
 use proto::{ContentTicks, LocalTicks, SourceMap};
-use spfp1::correlate::{correlate, CANDIDATE_SCALES};
 use spfp1::FRAME_TICKS;
+use spfp1::correlate::{CANDIDATE_SCALES, correlate};
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -140,13 +140,19 @@ mod tests {
         .run();
 
         let (map, ncc) = measured.expect("the same audio correlates with itself");
-        assert!((map.scale - 1.0).abs() < 1e-9, "the same copy runs at the same rate");
+        assert!(
+            (map.scale - 1.0).abs() < 1e-9,
+            "the same copy runs at the same rate"
+        );
         let seconds = map.offset.0 / SECOND;
         assert!(
             (shift as i64 - 1..=shift as i64 + 1).contains(&seconds),
             "offset came out as {seconds}s, expected about {shift}s"
         );
-        assert!(ncc > 0.9, "a copy of itself correlates nearly perfectly: {ncc}");
+        assert!(
+            ncc > 0.9,
+            "a copy of itself correlates nearly perfectly: {ncc}"
+        );
     }
 
     #[test]
@@ -162,7 +168,10 @@ mod tests {
         }
         .run();
 
-        assert!(measured.is_none(), "silence matches everywhere, so it matches nothing");
+        assert!(
+            measured.is_none(),
+            "silence matches everywhere, so it matches nothing"
+        );
     }
 
     #[test]
@@ -191,6 +200,10 @@ mod tests {
         let window = window(ContentTicks(0), 1_200, hour);
 
         assert_eq!(window.start, 0);
-        assert_eq!(window.len(), 1_200 + 2 * SEARCH_FRAMES, "a full window all the same");
+        assert_eq!(
+            window.len(),
+            1_200 + 2 * SEARCH_FRAMES,
+            "a full window all the same"
+        );
     }
 }

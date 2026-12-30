@@ -8,9 +8,9 @@
 //!
 //! See section 8 of `docs/coordinator.md`.
 
+use proto::Metrics;
 use proto::ids::{AttachmentId, AttachmentKind, MemberId};
 use proto::room::Presence as WirePresence;
-use proto::Metrics;
 use std::time::Instant;
 
 /// Whether a member is attached, and since when.
@@ -137,7 +137,13 @@ pub struct Member {
 impl Member {
     /// A member that has just arrived on its first connection.
     #[must_use]
-    pub fn new(id: MemberId, name: String, kind: AttachmentKind, at: AttachmentId, now: Instant) -> Self {
+    pub fn new(
+        id: MemberId,
+        name: String,
+        kind: AttachmentKind,
+        at: AttachmentId,
+        now: Instant,
+    ) -> Self {
         let mut attachments = Attachments::default();
         attachments.attach(kind, at);
         Self {
@@ -247,9 +253,19 @@ mod tests {
 
         let displaced = m.attach(AttachmentKind::Room, AttachmentId(2), now);
 
-        assert_eq!(displaced, Some(AttachmentId(1)), "the old tab is handed back to be closed");
-        assert_eq!(m.attachments().current(AttachmentKind::Room), Some(AttachmentId(2)));
-        assert!(!m.attachments().owns(AttachmentId(1)), "the old tab no longer counts");
+        assert_eq!(
+            displaced,
+            Some(AttachmentId(1)),
+            "the old tab is handed back to be closed"
+        );
+        assert_eq!(
+            m.attachments().current(AttachmentKind::Room),
+            Some(AttachmentId(2))
+        );
+        assert!(
+            !m.attachments().owns(AttachmentId(1)),
+            "the old tab no longer counts"
+        );
     }
 
     #[test]
@@ -275,7 +291,10 @@ mod tests {
 
         assert!(!last, "the agent is still there");
         assert!(matches!(m.presence(), Presence::Here { .. }));
-        assert!(m.attachments().has_agent(), "they are watching, just not looking at the room");
+        assert!(
+            m.attachments().has_agent(),
+            "they are watching, just not looking at the room"
+        );
     }
 
     #[test]
@@ -288,8 +307,14 @@ mod tests {
         let last = m.detach(AttachmentId(1), now);
 
         assert!(!last);
-        assert!(matches!(m.presence(), Presence::Here { .. }), "no flicker to Abandoned");
-        assert_eq!(m.attachments().current(AttachmentKind::Room), Some(AttachmentId(2)));
+        assert!(
+            matches!(m.presence(), Presence::Here { .. }),
+            "no flicker to Abandoned"
+        );
+        assert_eq!(
+            m.attachments().current(AttachmentKind::Room),
+            Some(AttachmentId(2))
+        );
     }
 
     #[test]
@@ -316,7 +341,10 @@ mod tests {
         m.attach(AttachmentKind::Room, AttachmentId(3), back);
 
         assert_eq!(m.presence(), Presence::Here { since: back });
-        assert!(m.abandoned_since().is_none(), "the absence went with the reconnection");
+        assert!(
+            m.abandoned_since().is_none(),
+            "the absence went with the reconnection"
+        );
     }
 
     #[test]
@@ -342,7 +370,9 @@ mod tests {
             }
             let empty = m.attachments().is_empty();
             match m.presence() {
-                Presence::Abandoned { .. } => assert!(empty, "Abandoned with {kind:?} {id:?} attached"),
+                Presence::Abandoned { .. } => {
+                    assert!(empty, "Abandoned with {kind:?} {id:?} attached");
+                }
                 Presence::Here { .. } => assert!(!empty, "Here with nothing attached"),
             }
         }

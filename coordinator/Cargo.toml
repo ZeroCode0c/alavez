@@ -14,6 +14,13 @@ unsafe_code = "forbid"
 
 [workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }
+# The arithmetic here is audio: sample counts, frame counts and tick offsets, converted
+# between `usize` and `i64` wherever a lag can be negative. Every one of these four is about a
+# conversion that cannot in fact go wrong at these magnitudes -- a two-hour film is 7 200
+# feature frames -- and leaving them on means either a `try_from().expect()` on a hot loop or
+# an `#[expect]` on nearly every line of the correlator. The casts that *could* go wrong are
+# the ones between ticks and positions, and those are newtypes in `proto` instead.
 cast_possible_truncation = "allow"
 cast_precision_loss = "allow"
 cast_sign_loss = "allow"
+cast_possible_wrap = "allow"

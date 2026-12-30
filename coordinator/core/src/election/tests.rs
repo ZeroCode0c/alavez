@@ -393,7 +393,11 @@ fn the_cooldown_lets_go_after_thirty_seconds() {
         t += Duration::from_secs(1);
     };
 
-    assert_eq!(change.next, Some(id(1)), "the old leader has served its time");
+    assert_eq!(
+        change.next,
+        Some(id(1)),
+        "the old leader has served its time"
+    );
     assert_eq!(change.reason, LeaderChangeReason::BetterCandidate);
     assert_eq!(t, late + HYSTERESIS, "took over after {:?}", t - late);
 }
@@ -500,13 +504,18 @@ fn every_change_raises_the_epoch_by_exactly_one() {
         if let Some(change) = election.evaluate(room, Playing::No, t) {
             epochs.push(change.epoch.0);
             assert_eq!(
-                change.epoch, election.epoch(),
+                change.epoch,
+                election.epoch(),
                 "the announced epoch is the one in force"
             );
         }
     }
 
-    assert_eq!(epochs, vec![1, 2, 3], "epochs skipped or repeated: {epochs:?}");
+    assert_eq!(
+        epochs,
+        vec![1, 2, 3],
+        "epochs skipped or repeated: {epochs:?}"
+    );
 }
 
 #[test]

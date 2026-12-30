@@ -15,7 +15,9 @@ pub mod frames;
 pub mod ids;
 pub mod room;
 
-pub use frames::{ClientFrame, Command, Metrics, NewEntry, Rejection, ServerFrame, SourceDeclaration};
+pub use frames::{
+    ClientFrame, Command, Metrics, NewEntry, Rejection, ServerFrame, SourceDeclaration,
+};
 pub use ids::{
     AttachmentId, AttachmentKind, EntryId, Epoch, MemberId, RoomId, RoomToken, ThumbnailId,
     WireTime,

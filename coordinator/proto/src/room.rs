@@ -142,7 +142,11 @@ pub struct LeaderInfo {
 
 /// Whether the room is playing, and what.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "State", rename_all = "PascalCase", rename_all_fields = "PascalCase")]
+#[serde(
+    tag = "State",
+    rename_all = "PascalCase",
+    rename_all_fields = "PascalCase"
+)]
 pub enum Playback {
     /// Nothing is playing.
     Idle,

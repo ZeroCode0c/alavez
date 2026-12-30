@@ -105,7 +105,8 @@ mod tests {
     #[test]
     fn drops_the_incomplete_tail_frame() {
         assert_eq!(features(&vec![0.0; FRAME_SIZE * 3 + 7]).len(), 3);
-        assert!(features(&[0.0; 10]).is_empty());
+        // Compared rather than asserted empty, so a failure says how many frames came back.
+        assert_eq!(features(&[0.0; 10]).len(), 0);
     }
 
     #[test]

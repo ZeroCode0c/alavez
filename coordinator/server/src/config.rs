@@ -201,7 +201,7 @@ mod tests {
         // that it is one of them and never something invented.
         let web = Config::default().web;
         assert!(
-            web == PathBuf::from(DEFAULT_WEB) || web == PathBuf::from(DEFAULT_WEB_IN_WORKSPACE),
+            web.to_str() == Some(DEFAULT_WEB) || web.to_str() == Some(DEFAULT_WEB_IN_WORKSPACE),
             "the default web directory came out as {}",
             web.display()
         );

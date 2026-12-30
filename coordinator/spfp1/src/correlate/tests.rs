@@ -324,7 +324,11 @@ fn finds_a_sample_the_reference_contains_verbatim() {
     let audio = SyntheticAudio::new(80.0, 7);
     let reference = features(&audio.render(SAMPLE_RATE, 0.0, 60.0, 1.0, 0.0, 11));
     let sample = features(&audio.render(SAMPLE_RATE, 0.0, 30.0, 1.0, 0.0, 11));
-    assert_eq!(sample[..], reference[..sample.len()], "same PCM, same bytes");
+    assert_eq!(
+        sample[..],
+        reference[..sample.len()],
+        "same PCM, same bytes"
+    );
 
     let m = correlate(&sample, &reference, &CANDIDATE_SCALES);
 
@@ -348,7 +352,10 @@ fn a_sample_too_short_to_correlate_yields_none() {
         correlate(&[0.5], &REFERENCE, &CANDIDATE_SCALES),
         CorrelationMatch::NONE
     );
-    assert_eq!(correlate(&[], &[], &CANDIDATE_SCALES), CorrelationMatch::NONE);
+    assert_eq!(
+        correlate(&[], &[], &CANDIDATE_SCALES),
+        CorrelationMatch::NONE
+    );
 }
 
 /// Noise under an envelope that repeats exactly every two seconds.

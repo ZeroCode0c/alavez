@@ -37,8 +37,8 @@
 //! reviving a dead leader's liveness is exactly the kind of failover bug that only shows up
 //! when the network is already bad.
 
-use proto::ids::{Epoch, MemberId};
 use proto::LeaderChangeReason;
+use proto::ids::{Epoch, MemberId};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
@@ -273,7 +273,9 @@ impl Election {
 
         let score = current.score;
         match self.pick_best(candidates, Some(&leader.id), now, false) {
-            Some(challenger) if self.score_of(candidates, &challenger) >= score + margin(score) => {
+            Some(challenger)
+                if Self::score_of(candidates, &challenger) >= score + margin(score) =>
+            {
                 match &self.challenger {
                     Some((who, since)) if *who == challenger => {
                         if now.duration_since(*since) >= HYSTERESIS {
@@ -318,18 +320,17 @@ impl Election {
         self.demoted_until
             .insert(demoted.clone(), now + DEMOTION_COOLDOWN);
 
-        match self.pick_best(candidates, Some(&demoted), now, false) {
-            Some(next) => self.change(Some(next), reason, now),
-            None => {
-                // Nobody else can lead. Keep this one and restart its timers, or the failover
-                // is retried on every single evaluation for as long as the room lasts.
-                if let Some(leader) = self.leader.as_mut() {
-                    leader.last_heartbeat = Some(now);
-                    leader.not_playing_since = None;
-                }
-                None
-            }
+        if let Some(next) = self.pick_best(candidates, Some(&demoted), now, false) {
+            return self.change(Some(next), reason, now);
         }
+
+        // Nobody else can lead. Keep this one and restart its timers, or the failover is
+        // retried on every single evaluation for as long as the room lasts.
+        if let Some(leader) = self.leader.as_mut() {
+            leader.last_heartbeat = Some(now);
+            leader.not_playing_since = None;
+        }
+        None
     }
 
     fn change(
@@ -361,7 +362,7 @@ impl Election {
         })
     }
 
-    fn score_of(&self, candidates: &[Candidate], who: &MemberId) -> f64 {
+    fn score_of(candidates: &[Candidate], who: &MemberId) -> f64 {
         candidates
             .iter()
             .find(|c| &c.member == who)
@@ -421,8 +422,17 @@ fn better(current: Option<&Candidate>, candidate: &Candidate) -> bool {
     match current {
         None => true,
         Some(current) => {
-            candidate.score > current.score
-                || (candidate.score == current.score && candidate.member < current.member)
+            // Compared for equality on purpose, and `f64::EPSILON` would be the wrong thing
+            // here: what this breaks is a *tie*, and a tie is two scores that came out of the
+            // same arithmetic as the same bits. Two scores a hair apart are not tied, and the
+            // one that is higher wins on the line above. Without this the winner would depend
+            // on how the candidates happened to be ordered.
+            #[expect(
+                clippy::float_cmp,
+                reason = "an exact tie is the condition, not an approximate one"
+            )]
+            let tied = candidate.score == current.score;
+            candidate.score > current.score || (tied && candidate.member < current.member)
         }
     }
 }

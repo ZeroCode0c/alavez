@@ -28,8 +28,8 @@ pub mod source;
 
 pub use election::{Candidate, Election, LeaderChange, Playing};
 pub use member::{Attachments, Member, Presence};
-pub use room::{Effect, Entry, Held, Playback, Room};
-pub use roster::{Arrival, Roster, Vacancy, SETTLE};
 pub use proto::Epoch;
+pub use room::{Effect, Entry, Held, Playback, Room};
+pub use roster::{Arrival, Roster, SETTLE, Vacancy};
 pub use score::{score, tolerance_ms};
 pub use source::{IncompatibleReason, SourceState};

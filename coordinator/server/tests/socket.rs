@@ -17,11 +17,12 @@ use proto::ids::{AttachmentKind, Epoch, MemberId, RoomToken};
 use proto::room::Holding;
 use proto::{ContentTicks, LocalTicks};
 use std::f64::consts::TAU;
+use std::fmt::Write as _;
 use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::net::TcpStream;
 use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::{connect_async, MaybeTlsStream, WebSocketStream};
+use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
 const SECOND: i64 = 10_000_000;
 
@@ -57,9 +58,9 @@ async fn request(
     let mut stream = TcpStream::connect(address).await.expect("connects");
     let mut head = format!("{method} {path} HTTP/1.1\r\nHost: {address}\r\n");
     head.push_str("Connection: close\r\n");
-    head.push_str(&format!("Content-Length: {}\r\n", body.len()));
+    let _ = write!(head, "Content-Length: {}\r\n", body.len());
     for (name, value) in headers {
-        head.push_str(&format!("{name}: {value}\r\n"));
+        let _ = write!(head, "{name}: {value}\r\n");
     }
     head.push_str("\r\n");
     stream.write_all(head.as_bytes()).await.expect("writes");
@@ -102,7 +103,10 @@ async fn open(address: SocketAddr) -> Socket {
 
 async fn say(socket: &mut Socket, frame: &ClientFrame) {
     let text = serde_json::to_string(frame).expect("serialises");
-    socket.send(Message::Text(text.into())).await.expect("sends");
+    socket
+        .send(Message::Text(text.into()))
+        .await
+        .expect("sends");
 }
 
 /// The next frame, whatever it is.
@@ -111,7 +115,7 @@ async fn next(socket: &mut Socket) -> Option<ServerFrame> {
         let message = tokio::time::timeout(PATIENCE, socket.next()).await.ok()??;
         match message.ok()? {
             Message::Text(text) => {
-                return Some(serde_json::from_str(&text).expect("a frame of this protocol"))
+                return Some(serde_json::from_str(&text).expect("a frame of this protocol"));
             }
             Message::Close(_) => return None,
             _ => {}
@@ -177,7 +181,13 @@ fn film(title: &str, hash: &str, seconds: i64) -> NewEntry {
 
 /// Adds one entry and hands back its id.
 async fn add(socket: &mut Socket, entry: NewEntry) -> proto::ids::EntryId {
-    say(socket, &ClientFrame::AddEntries { entries: vec![entry] }).await;
+    say(
+        socket,
+        &ClientFrame::AddEntries {
+            entries: vec![entry],
+        },
+    )
+    .await;
     until(socket, |frame| match frame {
         ServerFrame::PlaylistChanged { entries, .. } if !entries.is_empty() => {
             Some(entries[0].clone())
@@ -197,7 +207,10 @@ async fn a_room_is_a_link_and_the_link_lets_you_in() {
     let mut socket = open(address).await;
     let who = hello(&mut socket, &token, None, AttachmentKind::Room).await;
 
-    assert!(who.as_str().starts_with("m-"), "an id minted for a stranger");
+    assert!(
+        who.as_str().starts_with("m-"),
+        "an id minted for a stranger"
+    );
     say(&mut socket, &ClientFrame::Resync).await;
     let members = until(&mut socket, |frame| match frame {
         ServerFrame::Snapshot { snapshot } => Some(snapshot.members.clone()),
@@ -292,10 +305,13 @@ async fn a_heartbeat_from_an_election_that_is_over_is_refused() {
     let (mut room, mut agent, _) = member(address, &token).await;
 
     let entry = add(&mut room, film("La ciudad", "aaaa0000bbbb1111", 7_200)).await;
-    say(&mut room, &ClientFrame::Play {
-        entry: entry.clone(),
-        from: None,
-    })
+    say(
+        &mut room,
+        &ClientFrame::Play {
+            entry: entry.clone(),
+            from: None,
+        },
+    )
     .await;
 
     say(
@@ -349,7 +365,10 @@ async fn a_room_whose_last_member_leaves_is_over_at_once() {
         }
     })
     .await;
-    assert!(wiped.is_ok(), "the room should be gone, and with it its token");
+    assert!(
+        wiped.is_ok(),
+        "the room should be gone, and with it its token"
+    );
 
     // And last night's link opens nothing, which is what makes a new room genuinely new.
     let mut probe = open(address).await;
@@ -514,7 +533,11 @@ async fn a_different_copy_is_aligned_by_its_audio_without_the_coordinator_openin
     })
     .await;
 
-    assert!((map.scale - 1.0).abs() < 1e-6, "the same rate: {}", map.scale);
+    assert!(
+        (map.scale - 1.0).abs() < 1e-6,
+        "the same rate: {}",
+        map.scale
+    );
     let offset = map.offset.0 / SECOND;
     assert!(
         (29..=31).contains(&offset),
@@ -528,7 +551,10 @@ async fn a_feature_track_for_an_entry_that_is_not_there_is_refused() {
     let token = make_room(address).await;
     let (_room, _agent, _who) = member(address, &token).await;
 
-    let body: Vec<u8> = [0.0_f32, 1.0].iter().flat_map(|f| f.to_le_bytes()).collect();
+    let body: Vec<u8> = [0.0_f32, 1.0]
+        .iter()
+        .flat_map(|f| f.to_le_bytes())
+        .collect();
     let (status, _) = request(
         address,
         "POST",
@@ -540,7 +566,10 @@ async fn a_feature_track_for_an_entry_that_is_not_there_is_refused() {
     assert_eq!(status, 404);
 
     let (status, _) = request(address, "POST", "/track/e-nothing", &[], &body).await;
-    assert_eq!(status, 400, "and without a token there is nothing to look in");
+    assert_eq!(
+        status, 400,
+        "and without a token there is nothing to look in"
+    );
 }
 
 #[tokio::test]
@@ -572,7 +601,8 @@ async fn the_room_narrates_what_happened_and_relays_what_was_said() {
     })
     .await;
     assert!(
-        chat.iter().any(|l| l.text == "room.memberJoined" && l.from.is_none()),
+        chat.iter()
+            .any(|l| l.text == "room.memberJoined" && l.from.is_none()),
         "the room says what happened, as a key for the clients to translate: {chat:?}"
     );
 }
@@ -626,8 +656,14 @@ async fn asking_for_the_file_dialog_reaches_your_own_agent_and_nobody_else() {
     say(&mut room, &ClientFrame::PickFiles).await;
 
     // The agent beside mpv is asked, because it is the only half that touches files.
-    let asked = until(&mut agent, |frame| matches!(frame, ServerFrame::Pick).then_some(true)).await;
-    assert!(asked, "the agent beside mpv is the half that owns the dialog");
+    let asked = until(&mut agent, |frame| {
+        matches!(frame, ServerFrame::Pick).then_some(true)
+    })
+    .await;
+    assert!(
+        asked,
+        "the agent beside mpv is the half that owns the dialog"
+    );
 
     // Nobody else hears it. A snapshot is the next thing either of them should see.
     say(&mut bystander, &ClientFrame::Resync).await;
@@ -637,7 +673,10 @@ async fn asking_for_the_file_dialog_reaches_your_own_agent_and_nobody_else() {
         _ => None,
     })
     .await;
-    assert!(quiet, "somebody else's file dialog is none of their business");
+    assert!(
+        quiet,
+        "somebody else's file dialog is none of their business"
+    );
     say(&mut their_agent, &ClientFrame::Resync).await;
     let quiet = until(&mut their_agent, |frame| match frame {
         ServerFrame::Snapshot { .. } => Some(true),
@@ -746,9 +785,10 @@ async fn declaring_a_copy_is_answered_to_the_person_who_declared_it() {
     .await;
 
     let holder = until(&mut mine, |frame| match frame {
-        ServerFrame::SourceStatus { entry: about, holder } if about == &entry => {
-            Some(holder.clone())
-        }
+        ServerFrame::SourceStatus {
+            entry: about,
+            holder,
+        } if about == &entry => Some(holder.clone()),
         _ => None,
     })
     .await;

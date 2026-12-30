@@ -31,9 +31,9 @@
 
 use crate::election::{Candidate, Election, LeaderChange, Playing};
 use crate::member::Presence;
-use crate::roster::{Arrival, Roster, Vacancy, SETTLE};
+use crate::roster::{Arrival, Roster, SETTLE, Vacancy};
 use crate::score::{score, start_delay_ms, tolerance_ms};
-use crate::source::{SourceState, REALIGNMENT_INTERVAL};
+use crate::source::{REALIGNMENT_INTERVAL, SourceState};
 use proto::frames::{Metrics, NewEntry, ServerFrame, SourceDeclaration};
 use proto::ids::{
     AttachmentId, AttachmentKind, EntryId, MemberId, RoomId, RoomToken, ThumbnailId, WireTime,
@@ -236,9 +236,9 @@ impl Playback {
     pub fn entry(&self) -> Option<&EntryId> {
         match self {
             Self::Idle => None,
-            Self::Waiting { entry, .. } | Self::Playing { entry, .. } | Self::Paused { entry, .. } => {
-                Some(entry)
-            }
+            Self::Waiting { entry, .. }
+            | Self::Playing { entry, .. }
+            | Self::Paused { entry, .. } => Some(entry),
         }
     }
 
@@ -370,9 +370,7 @@ impl Room {
         at: AttachmentId,
         now: Instant,
     ) -> (MemberId, Arrival, Vec<Effect>) {
-        let (who, arrival, displaced) =
-            self.roster
-                .arrive(claimed, fresh, name, kind, at, now);
+        let (who, arrival, displaced) = self.roster.arrive(claimed, fresh, name, kind, at, now);
 
         let mut effects = Vec::new();
         if let Some(stale) = displaced {
@@ -483,7 +481,9 @@ impl Room {
         let mut effects = Vec::new();
         if self.playback.entry() == Some(entry) {
             self.playback = Playback::Idle;
-            effects.push(Effect::Broadcast(Box::new(ServerFrame::Act(proto::frames::Command::Stop))));
+            effects.push(Effect::Broadcast(Box::new(ServerFrame::Act(
+                proto::frames::Command::Stop,
+            ))));
         }
         effects.push(Effect::Broadcast(Box::new(ServerFrame::PlaylistChanged {
             entries: self.order(),
@@ -687,18 +687,21 @@ impl Room {
             position: from,
             until,
         };
-        let mut effects = vec![Effect::Broadcast(Box::new(ServerFrame::Act(proto::frames::Command::Play {
+        let mut effects = vec![Effect::Broadcast(Box::new(ServerFrame::Act(
+            proto::frames::Command::Play {
                 entry: entry.clone(),
                 position: from,
                 at: self.wire(until),
-            })))];
+            },
+        )))];
         effects.extend(self.settle(now));
         effects
     }
 
     /// Pauses wherever the room is.
     pub fn pause(&mut self, now: Instant) -> Vec<Effect> {
-        let (Some(entry), Some(position)) = (self.playback.entry().cloned(), self.playback.position(now))
+        let (Some(entry), Some(position)) =
+            (self.playback.entry().cloned(), self.playback.position(now))
         else {
             return Vec::new();
         };
@@ -750,7 +753,9 @@ impl Room {
             return Vec::new();
         }
         self.playback = Playback::Idle;
-        let mut effects = vec![Effect::Broadcast(Box::new(ServerFrame::Act(proto::frames::Command::Stop)))];
+        let mut effects = vec![Effect::Broadcast(Box::new(ServerFrame::Act(
+            proto::frames::Command::Stop,
+        )))];
         effects.extend(self.settle(now));
         effects
     }
@@ -815,7 +820,8 @@ impl Room {
             )];
         }
         let playing = self.playback.playing();
-        self.election.record_heartbeat(who, is_playing, playing, now);
+        self.election
+            .record_heartbeat(who, is_playing, playing, now);
 
         let mut effects = self.reanchor(who, entry, position, now);
         effects.extend(self.settle(now));
@@ -942,7 +948,11 @@ impl Room {
     /// room goes back to having none, and clients go back to naming it after its id.
     pub fn set_room_name(&mut self, name: &str, now: Instant) -> Vec<Effect> {
         let trimmed: String = name.trim().chars().take(MAX_NAME).collect();
-        let next = if trimmed.is_empty() { None } else { Some(trimmed) };
+        let next = if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed)
+        };
         if next == self.name {
             return Vec::new();
         }
@@ -1013,11 +1023,13 @@ impl Room {
                 from: position,
                 since: until,
             };
-            effects.push(Effect::Broadcast(Box::new(ServerFrame::Act(proto::frames::Command::Play {
+            effects.push(Effect::Broadcast(Box::new(ServerFrame::Act(
+                proto::frames::Command::Play {
                     entry,
                     position,
                     at: self.wire(until),
-                }))));
+                },
+            ))));
         }
 
         effects.extend(self.expire_alignments(now));
@@ -1032,7 +1044,8 @@ impl Room {
         for entry in &mut self.playlist {
             let mut changed = Vec::new();
             for (member, held) in &mut entry.holders {
-                if held.state.time_out_alignment(now) || held.state.stale(now, REALIGNMENT_INTERVAL) {
+                if held.state.time_out_alignment(now) || held.state.stale(now, REALIGNMENT_INTERVAL)
+                {
                     changed.push(member.clone());
                 }
             }

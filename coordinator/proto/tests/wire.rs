@@ -12,7 +12,7 @@ use proto::room::{
 use proto::{
     ClientFrame, ContentTicks, LeaderChangeReason, LocalTicks, MemberId, ServerFrame, SourceMap,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 fn to_value<T: serde::Serialize>(v: &T) -> Value {
     serde_json::to_value(v).expect("serialises")

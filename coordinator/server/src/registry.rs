@@ -138,11 +138,7 @@ impl Registry {
     ///
     /// If the token opens no room, the frame is larger than [`Limits::thumb_bytes`], or there
     /// is no room left for another.
-    pub fn store_thumb(
-        &self,
-        token: &RoomToken,
-        bytes: Vec<u8>,
-    ) -> Result<ThumbnailId, Refused> {
+    pub fn store_thumb(&self, token: &RoomToken, bytes: Vec<u8>) -> Result<ThumbnailId, Refused> {
         if bytes.len() > self.limits.thumb_bytes {
             return Err(Refused::TooLarge);
         }
@@ -180,7 +176,8 @@ impl Registry {
 /// `HashMap` of senders and byte buffers, not a half-applied transaction — and a room full of
 /// people should not end because an unrelated connection fell over.
 fn read<T>(lock: &RwLock<T>) -> std::sync::RwLockReadGuard<'_, T> {
-    lock.read().unwrap_or_else(std::sync::PoisonError::into_inner)
+    lock.read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 fn write<T>(lock: &RwLock<T>) -> std::sync::RwLockWriteGuard<'_, T> {
@@ -209,7 +206,10 @@ mod tests {
         assert!(registry.insert(token.clone(), handle));
 
         assert!(registry.lookup(&token).is_some());
-        assert!(registry.lookup(&ids::token()).is_none(), "another token opens nothing");
+        assert!(
+            registry.lookup(&ids::token()).is_none(),
+            "another token opens nothing"
+        );
     }
 
     #[test]
@@ -218,13 +218,21 @@ mod tests {
         let token = ids::token();
         let (handle, _rx) = handle(ids::room());
         registry.insert(token.clone(), handle);
-        let thumb = registry.store_thumb(&token, vec![0xff; 32]).expect("stored");
+        let thumb = registry
+            .store_thumb(&token, vec![0xff; 32])
+            .expect("stored");
         assert!(registry.thumb(&thumb).is_some());
 
         registry.wipe(&token);
 
-        assert!(registry.lookup(&token).is_none(), "last night's link opens nothing");
-        assert!(registry.thumb(&thumb).is_none(), "and keeps nothing of the evening");
+        assert!(
+            registry.lookup(&token).is_none(),
+            "last night's link opens nothing"
+        );
+        assert!(
+            registry.thumb(&thumb).is_none(),
+            "and keeps nothing of the evening"
+        );
     }
 
     #[test]
@@ -248,10 +256,18 @@ mod tests {
         let (handle, _rx) = handle(ids::room());
         registry.insert(token.clone(), handle);
 
-        assert_eq!(registry.store_thumb(&token, vec![0; 9]), Err(Refused::TooLarge));
+        assert_eq!(
+            registry.store_thumb(&token, vec![0; 9]),
+            Err(Refused::TooLarge)
+        );
         registry.store_thumb(&token, vec![0; 8]).expect("the first");
-        registry.store_thumb(&token, vec![0; 8]).expect("the second");
-        assert_eq!(registry.store_thumb(&token, vec![0; 8]), Err(Refused::TooMany));
+        registry
+            .store_thumb(&token, vec![0; 8])
+            .expect("the second");
+        assert_eq!(
+            registry.store_thumb(&token, vec![0; 8]),
+            Err(Refused::TooMany)
+        );
     }
 
     #[test]
@@ -264,7 +280,10 @@ mod tests {
         let (second, _b) = handle(ids::room());
 
         assert!(registry.insert(ids::token(), first));
-        assert!(!registry.insert(ids::token(), second), "the machine has a size");
+        assert!(
+            !registry.insert(ids::token(), second),
+            "the machine has a size"
+        );
         assert_eq!(registry.rooms(), 1);
     }
 }

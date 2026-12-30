@@ -9,7 +9,7 @@ use proto::room::{
 use proto::{
     ClientFrame, ContentTicks, LeaderChangeReason, LocalTicks, MemberId, ServerFrame, SourceMap,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 fn case<T: serde::Serialize>(out: &mut Vec<Value>, kind: &str, name: &str, v: &T) {
     out.push(json!({
@@ -116,6 +116,13 @@ fn snapshot() -> RoomSnapshot {
     }
 }
 
+// One case per frame, and there are seventy-odd frames: a list of them is long by its nature
+// and splitting it into helpers would hide the one thing it is for, which is that every frame
+// on the wire appears here exactly once and in the order the protocol declares them.
+#[expect(
+    clippy::too_many_lines,
+    reason = "it is a list of the whole wire, not a function"
+)]
 fn main() {
     let mut out = Vec::new();
 
@@ -528,7 +535,12 @@ fn main() {
         },
     );
     case(&mut out, "piece", "Presence/Here", &Presence::Here);
-    case(&mut out, "piece", "Presence/Abandoned", &Presence::Abandoned);
+    case(
+        &mut out,
+        "piece",
+        "Presence/Abandoned",
+        &Presence::Abandoned,
+    );
     for holding in [
         Holding::Exact,
         Holding::NeedsAlignment,
@@ -548,10 +560,15 @@ fn main() {
         LeaderChangeReason::Stalled,
         LeaderChangeReason::BetterCandidate,
     ] {
-        let name = format!("LeaderChangeReason/{:?}", reason);
+        let name = format!("LeaderChangeReason/{reason:?}");
         case(&mut out, "piece", &name, &reason);
     }
-    case(&mut out, "piece", "SourceMap/identity", &SourceMap::IDENTITY);
+    case(
+        &mut out,
+        "piece",
+        "SourceMap/identity",
+        &SourceMap::IDENTITY,
+    );
     case(
         &mut out,
         "piece",
@@ -579,5 +596,8 @@ fn main() {
         &AttachmentKind::Agent,
     );
 
-    println!("{}", serde_json::to_string_pretty(&out).expect("serialises"));
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&out).expect("serialises")
+    );
 }

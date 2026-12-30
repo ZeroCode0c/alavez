@@ -20,9 +20,9 @@
 use crate::msg::RoomMsg;
 use crate::registry::Registry;
 use axum::extract::ws::{Message, WebSocket};
+use proto::WireTime;
 use proto::frames::{ClientFrame, Rejection, ServerFrame};
 use proto::ids::{AttachmentId, AttachmentKind, MemberId, RoomToken};
-use proto::WireTime;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::sync::mpsc;
@@ -67,7 +67,7 @@ pub fn member_from_cookie(header: &str, token: &RoomToken) -> Option<MemberId> {
             return None;
         }
         let id = percent_decode(id);
-        return (!id.is_empty()).then(|| MemberId(id));
+        return (!id.is_empty()).then_some(MemberId(id));
     }
     None
 }
@@ -238,7 +238,11 @@ async fn handle(
         }
         other => {
             let leaving = matches!(other, ClientFrame::Leave);
-            if room.send(RoomMsg::Frame { at, frame: other }).await.is_err() {
+            if room
+                .send(RoomMsg::Frame { at, frame: other })
+                .await
+                .is_err()
+            {
                 return false;
             }
             // Leaving is deliberate and immediate: there is nothing more to say afterwards, and
@@ -253,7 +257,10 @@ async fn send(socket: &mut WebSocket, frame: &ServerFrame) -> Result<(), ()> {
     let Ok(text) = serde_json::to_string(frame) else {
         return Err(());
     };
-    socket.send(Message::Text(text.into())).await.map_err(|_| ())
+    socket
+        .send(Message::Text(text.into()))
+        .await
+        .map_err(|_| ())
 }
 
 #[cfg(test)]
@@ -283,7 +290,10 @@ mod tests {
     fn a_cookie_that_says_nothing_useful_is_ignored() {
         assert_eq!(member_from_cookie("", &token("t-abc")), None);
         assert_eq!(member_from_cookie("alavez.member=", &token("t-abc")), None);
-        assert_eq!(member_from_cookie("alavez.member=t-abc:", &token("t-abc")), None);
+        assert_eq!(
+            member_from_cookie("alavez.member=t-abc:", &token("t-abc")),
+            None
+        );
     }
 
     #[test]

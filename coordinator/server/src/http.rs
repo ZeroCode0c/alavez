@@ -70,7 +70,6 @@ pub struct Kept {
 }
 
 /// Everything the coordinator serves, over one port.
-#[must_use]
 pub fn router(registry: Arc<Registry>, config: &Config) -> Router {
     let index = config.web.join("index.html");
     // Anything that is not an endpoint is the room: a built static page, with every unknown
@@ -247,7 +246,11 @@ async fn put_track(
         return (StatusCode::NOT_FOUND, "no such room").into_response();
     };
     let Some(features) = features_from(&body) else {
-        return (StatusCode::BAD_REQUEST, "not a whole number of f32 features").into_response();
+        return (
+            StatusCode::BAD_REQUEST,
+            "not a whole number of f32 features",
+        )
+            .into_response();
     };
 
     let (reply, answer) = oneshot::channel();
@@ -328,7 +331,10 @@ mod tests {
         let features = features_from(&body).expect("two features");
         assert_eq!(&*features, &[1.0, -0.5]);
 
-        assert!(features_from(&body[..5]).is_none(), "a truncated float is nothing");
+        assert!(
+            features_from(&body[..5]).is_none(),
+            "a truncated float is nothing"
+        );
         assert!(features_from(&[]).is_none());
         assert!(
             features_from(&f32::NAN.to_le_bytes()).is_none(),

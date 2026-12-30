@@ -96,9 +96,15 @@ impl Rooms {
             }
         }
 
-        let window = windows.entry(who).or_insert(Window { began: now, made: 0 });
+        let window = windows.entry(who).or_insert(Window {
+            began: now,
+            made: 0,
+        });
         if now.duration_since(window.began) >= self.window {
-            *window = Window { began: now, made: 0 };
+            *window = Window {
+                began: now,
+                made: 0,
+            };
         }
         if window.made >= self.per_window {
             return false;

@@ -10,9 +10,9 @@
 //! `match` arm instead of by a check somebody has to remember to write (`docs/coordinator.md`
 //! §5.3 and §8.7).
 
+use proto::SourceMap;
 use proto::frames::{ClientFrame, ServerFrame};
 use proto::ids::{AttachmentId, AttachmentKind, EntryId, MemberId};
-use proto::SourceMap;
 use std::sync::Arc;
 use tokio::sync::{mpsc, oneshot};
 

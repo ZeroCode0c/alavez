@@ -85,7 +85,11 @@ pub struct Metrics {
 /// its [`SourceMap`]. `at` is the coordinator's clock, so a member schedules the action for
 /// `at` translated through its own clock offset.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "Command", rename_all = "PascalCase", rename_all_fields = "PascalCase")]
+#[serde(
+    tag = "Command",
+    rename_all = "PascalCase",
+    rename_all_fields = "PascalCase"
+)]
 pub enum Command {
     /// Start, or resume, at this position and moment.
     Play {
@@ -387,9 +391,6 @@ impl SourceMap {
     /// The mapping a holder should use before anything has been measured.
     #[must_use]
     pub fn manual(offset: ContentTicks) -> Self {
-        Self {
-            scale: 1.0,
-            offset,
-        }
+        Self { scale: 1.0, offset }
     }
 }

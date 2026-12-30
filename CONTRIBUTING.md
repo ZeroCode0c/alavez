@@ -42,7 +42,9 @@ numeric and concurrent, so prefer:
   `test:`, `ci:`, `refactor:`, `build:`. English, imperative, concrete.
 - One change per pull request. If it touches the wire protocol or the state machine, say so
   in the description.
-- `make check` must pass before you push.
+- `make check` must pass before you push. On a machine without rustfmt and clippy it takes
+  them from the flake's dev shell (`nix develop`), because the CI has both and a check that
+  quietly skips them is not a check.
 
 ## Translations
 

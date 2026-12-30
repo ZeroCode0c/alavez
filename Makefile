@@ -36,20 +36,28 @@ test:
 	cd web && npm test
 	cd agent && npm test
 
-# rustfmt and clippy ship separately on some distributions (NixOS among them): say so
-# instead of failing, so `make check` stays usable where they are missing. The CI installs
-# both, so a missing tool here never means an unchecked pull request.
+# rustfmt and clippy ship separately on some distributions (NixOS among them). These used to
+# print "not installed, skipping" and carry on, and that was a hole, not a courtesy: on a
+# machine without them `make check` passed for weeks while the formatting drifted and pedantic
+# clippy had never run once -- the CI, which installs both, failed on the first push. So when
+# the tool is missing it now comes from the flake's dev shell instead, which has it, and only
+# a machine with neither the tool nor Nix is told to go without.
+RUST = cd coordinator &&
+ifeq ($(shell cargo fmt --version >/dev/null 2>&1 && echo yes),)
+  ifneq ($(shell command -v nix 2>/dev/null),)
+    RUST = nix develop . --command sh -c 'cd coordinator &&
+    RUST_END = '
+  endif
+endif
+
 fmt:
-	@cd coordinator && if cargo fmt --version >/dev/null 2>&1; then cargo fmt --all; \
-	else echo "rustfmt is not installed, skipping"; fi
+	@$(RUST) cargo fmt --all $(RUST_END)
 
 fmt-check:
-	@cd coordinator && if cargo fmt --version >/dev/null 2>&1; then cargo fmt --all -- --check; \
-	else echo "rustfmt is not installed, skipping"; fi
+	@$(RUST) cargo fmt --all -- --check $(RUST_END)
 
 lint:
-	@cd coordinator && if cargo clippy --version >/dev/null 2>&1; then cargo clippy --all-targets -- -D warnings; \
-	else echo "clippy is not installed, skipping"; fi
+	@$(RUST) cargo clippy --all-targets -- -D warnings $(RUST_END)
 
 build:
 	cd coordinator && cargo build --release

@@ -168,9 +168,10 @@ describe('the room on the page', () => {
 
     it('has exactly one text field for typing into, and it is the chat', () => {
         // The only text field in the whole interface is the chat box, unless the room is
-        // asking who you are.
+        // asking who you are. The shift sliders are inputs too and are not fields: there is
+        // nothing to type into one, and nothing it could be typed wrong in.
         const page = draw(arrive());
-        const fields = [...page.querySelectorAll('input')];
+        const fields = [...page.querySelectorAll('input')].filter((i) => i.type !== 'range');
         expect(fields).toHaveLength(1);
         expect(fields[0]?.id).toBe('chat-field');
     });

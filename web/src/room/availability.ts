@@ -204,15 +204,19 @@ export const nudgedBy = (manual: ContentTicks | null): number =>
 /**
  * The shift, written out, including when there is none.
  *
- * Said even at zero, because a control with nothing beside it does not say what it does.
+ * Said even at zero, because a control with nothing beside it does not say what it does. The
+ * sign is always there on anything but zero: "120 ms" alone says how far and not which way.
  */
+export const shiftTextMs = (
+    ms: number,
+    t: (key: string, vars?: Record<string, string | number>) => string,
+): string => (ms === 0 ? t('playlist.nudgeNone') : t('playlist.nudgeBy', { ms: ms > 0 ? `+${ms}` : ms }));
+
+/** The same, for a shift still in ticks. */
 export const shiftText = (
     manual: ContentTicks | null,
     t: (key: string, vars?: Record<string, string | number>) => string,
-): string => {
-    const ms = nudgedBy(manual);
-    return ms === 0 ? t('playlist.nudgeNone') : t('playlist.nudgeBy', { ms: ms > 0 ? `+${ms}` : ms });
-};
+): string => shiftTextMs(nudgedBy(manual), t);
 
 /** The copy one member matched, for anywhere the room names somebody else's file. */
 export const copyOf = (entry: EntryInfo, member: MemberId): string | null =>

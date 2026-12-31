@@ -125,6 +125,31 @@ describe('a row whose copy you do have', () => {
         ],
     });
 
+    /** The same entry with a shift already set on your copy, in milliseconds. */
+    const nudgedBy = (ms: number): EntryInfo => {
+        const already = mineToo();
+        return {
+            ...already,
+            Holders: already.Holders.map((h) =>
+                h.Member === me ? { ...h, Manual: (ms * 10_000) as unknown as typeof h.Manual } : h,
+            ),
+        };
+    };
+
+    const range = (page: HTMLElement): HTMLInputElement => {
+        const slider = page.querySelector<HTMLInputElement>('.entry__nudge input[type=range]');
+        if (slider === null) throw new Error('the row offers no slider');
+        return slider;
+    };
+
+    /** Moves the slider and lets go of it, which is when the room is told. */
+    const slide = (page: HTMLElement, ms: number): void => {
+        const slider = range(page);
+        slider.value = String(ms);
+        slider.dispatchEvent(new Event('input', { bubbles: true }));
+        slider.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+
     const withEntry = (entry: EntryInfo, actions: Actions = nothing): HTMLElement => {
         host = document.createElement('div');
         document.body.append(host);
@@ -156,29 +181,46 @@ describe('a row whose copy you do have', () => {
             ...nothing,
             nudge: (entry, ms) => sent.push([entry, ms]),
         });
-        const [back, on] = [...page.querySelectorAll('.entry__nudge .tiny')] as HTMLButtonElement[];
-        back?.click();
-        on?.click();
-        expect(sent).toEqual([
-            ['e-1', -100],
-            ['e-1', 100],
-        ]);
+        slide(page, -340);
+        expect(sent).toEqual([['e-1', -340]]);
     });
 
-    it('counts from the shift that is already set', () => {
-        const already = mineToo();
-        const nudged: EntryInfo = {
-            ...already,
-            Holders: already.Holders.map((h) =>
-                h.Member === me ? { ...h, Manual: (-250 * 10_000) as unknown as typeof h.Manual } : h,
-            ),
-        };
+    it('says nothing to the room while the slider is still moving', async () => {
+        // Every shift is a broadcast to everybody and a reseek on your own player. A hundred
+        // of them on the way past is a flooded room for an answer nobody asked for, so the
+        // reading follows your thumb and the room hears about it when you let go.
         const sent: number[] = [];
-        const page = withEntry(nudged, { ...nothing, nudge: (_entry, ms) => sent.push(ms) });
-        const back = page.querySelector('.entry__nudge .tiny') as HTMLButtonElement | null;
-        back?.click();
-        // −250 ms already, one press back: −350, not −100.
-        expect(sent).toEqual([-350]);
+        const page = withEntry(mineToo(), { ...nothing, nudge: (_entry, ms) => sent.push(ms) });
+        const slider = range(page);
+        slider.value = '-340';
+        slider.dispatchEvent(new Event('input', { bubbles: true }));
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(sent).toEqual([]);
+        // The reading under the thumb follows it live, so there is something to aim with.
+        expect(page.querySelector('.entry__nudge-now')?.textContent).toBe('-340 ms');
+    });
+
+    it('starts from the shift that is already set, and says what it is', () => {
+        const page = withEntry(nudgedBy(-250));
+        expect(range(page).value).toBe('-250');
+        expect(page.querySelector('.entry__nudge-now')?.textContent).toBe('-250 ms');
+    });
+
+    it('reaches past a shift bigger than the slider was drawn for', () => {
+        // Set from the agent's own terminal, or by somebody with a very different rip. A
+        // slider that cannot show the value it has is a slider that silently changes it.
+        const page = withEntry(nudgedBy(-6_000));
+        expect(Number(range(page).min)).toBeLessThanOrEqual(-6_000);
+        expect(Number(range(page).max)).toBeGreaterThanOrEqual(6_000);
+    });
+
+    it('offers the way back to nothing only once there is something to undo', () => {
+        expect(withEntry(mineToo()).querySelector('.nudge__reset')).toBeNull();
+        const sent: number[] = [];
+        const page = withEntry(nudgedBy(-250), { ...nothing, nudge: (_entry, ms) => sent.push(ms) });
+        page.querySelector<HTMLButtonElement>('.nudge__reset')?.click();
+        expect(sent).toEqual([0]);
     });
 
     it('offers nothing to shift on a row you are sitting out', () => {

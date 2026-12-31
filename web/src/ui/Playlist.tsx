@@ -3,14 +3,22 @@
  *
  * The outline's colour comes from `describeAvailability` and from nowhere else, and the row
  * repeats it in words underneath, because colour never carries the meaning alone.
+ *
+ * A row is moved by picking it up — `useReorder` — and the order a drop asks for is shown at
+ * once, before the coordinator has answered. Two little arrows per row were the old way of
+ * saying it, and they could say only "one place up", however far the row had to go.
  */
 
+import { useCallback, useEffect, useState } from 'preact/hooks';
 import { Frame } from './NowPlaying.js';
-import { PlayIcon, PlusIcon } from './icons.js';
+import { Nudge } from './Nudge.js';
+import { CrossIcon, GripIcon, PlayIcon, PlusIcon } from './icons.js';
 import { clockText } from '../room/playback.js';
-import { canPlay, describeAvailability, matchedCopy, nudgedBy, shiftText } from '../room/availability.js';
+import { canPlay, describeAvailability, matchedCopy } from '../room/availability.js';
+import { arrange, moved } from '../room/reorder.js';
 import { agentCommand, agentLink } from '../room/agent-link.js';
 import { useHandover } from './useHandover.js';
+import { useReorder } from './useReorder.js';
 import type { Actions } from './actions.js';
 import type { Speaker } from '../i18n/index.js';
 import type { EntryId, MemberId } from '../wire/ids.js';
@@ -31,6 +39,14 @@ export interface PlaylistProps {
     readonly actions: Actions;
 }
 
+/** An order asked for, and the order it was asked about. */
+interface Asked {
+    /** The entries as they stood when the drop happened. */
+    readonly was: string;
+    /** Where they were asked to go. */
+    readonly order: readonly EntryId[];
+}
+
 export const Playlist = ({
     entries,
     members,
@@ -43,27 +59,59 @@ export const Playlist = ({
 }: PlaylistProps) => {
     const { t } = speaker;
     const [handover, asked] = useHandover(hasAgent);
+
+    /*
+     * The order this client asked for, until the room says anything at all about the
+     * playlist. Without it a dropped row springs back to where it was and jumps forward again
+     * one round trip later, which reads as a drag that failed. `was` is what the room was
+     * showing when the drop happened: the moment that changes, the room has spoken and this
+     * opinion is over, whether or not it got what it asked for.
+     */
+    const [pending, setPending] = useState<Asked | null>(null);
+    const ids = entries.map((entry) => entry.Id).join(' ');
+    const stale = pending !== null && pending.was !== ids;
+    useEffect(() => {
+        if (stale) setPending(null);
+    }, [stale]);
+    const shown = stale ? entries : arrange(entries, pending?.order ?? null);
+
+    const settle = useCallback(
+        (from: number, to: number): void => {
+            const entry = shown[from];
+            if (entry === undefined || from === to) return;
+            setPending({ was: ids, order: moved(shown, from, to).map((one) => one.Id) });
+            actions.move(entry.Id, to);
+        },
+        [shown, ids, actions],
+    );
+
+    const reorder = useReorder(shown.length, settle);
+
     return (
-        <main class="playlist">
+        <main class={`playlist${reorder.drag === null ? '' : ' playlist--carrying'}`} ref={reorder.list}>
             <div class="heading">
                 <h2>{t('playlist.heading', { count: entries.length })}</h2>
-                {entries.length > 1 ? <span class="heading__hint">{t('playlist.reorder.hint')}</span> : null}
+                {shown.length > 1 ? <span class="heading__hint">{t('playlist.reorder.hint')}</span> : null}
             </div>
 
             {entries.length === 0 ? <p class="empty">{t('playlist.empty')}</p> : null}
 
-            {entries.map((entry, index) => (
+            {shown.map((entry, index) => (
                 <Row
                     key={entry.Id}
                     entry={entry}
                     index={index}
-                    last={index === entries.length - 1}
+                    count={shown.length}
                     members={members}
                     me={me}
                     playing={current === entry.Id}
                     hasAgent={hasAgent}
                     speaker={speaker}
                     actions={actions}
+                    lifted={reorder.drag?.from === index}
+                    shift={reorder.shift(index)}
+                    grab={reorder.grab(index)}
+                    move={settle}
                 />
             ))}
 
@@ -106,7 +154,7 @@ export const Playlist = ({
 interface RowProps {
     readonly entry: EntryInfo;
     readonly index: number;
-    readonly last: boolean;
+    readonly count: number;
     readonly members: readonly MemberInfo[];
     readonly me: MemberId | null;
     readonly playing: boolean;
@@ -114,9 +162,29 @@ interface RowProps {
     readonly hasAgent: boolean;
     readonly speaker: Speaker;
     readonly actions: Actions;
+    /** Whether this is the row in the air. */
+    readonly lifted: boolean;
+    /** How far this row sits from where it was drawn, in pixels. */
+    readonly shift: number;
+    readonly grab: (event: PointerEvent) => void;
+    readonly move: (from: number, to: number) => void;
 }
 
-const Row = ({ entry, index, last, members, me, playing, hasAgent, speaker, actions }: RowProps) => {
+const Row = ({
+    entry,
+    index,
+    count,
+    members,
+    me,
+    playing,
+    hasAgent,
+    speaker,
+    actions,
+    lifted,
+    shift,
+    grab,
+    move,
+}: RowProps) => {
     const { t, say } = speaker;
     const availability = describeAvailability(entry, members, me);
     const copy = matchedCopy(entry, me);
@@ -125,15 +193,65 @@ const Row = ({ entry, index, last, members, me, playing, hasAgent, speaker, acti
         'entry',
         `entry--${availability.whose}`,
         availability.dashed ? 'entry--dashed' : '',
+        playing ? 'entry--playing' : '',
+        lifted ? 'entry--lifted' : '',
     ]
         .filter((c) => c !== '')
         .join(' ');
 
+    /*
+     * The grip without a pointer. Nothing here is a chord or a mode: the row has focus, the
+     * arrows move it, and Home and End send it to one end or the other -- which is the one
+     * thing the old pair of arrows could never do in fewer than n presses.
+     */
+    const byKey = (event: KeyboardEvent): void => {
+        const to =
+            event.key === 'ArrowUp'
+                ? index - 1
+                : event.key === 'ArrowDown'
+                  ? index + 1
+                  : event.key === 'Home'
+                    ? 0
+                    : event.key === 'End'
+                      ? count - 1
+                      : null;
+        if (to === null || to < 0 || to > count - 1) return;
+        event.preventDefault();
+        move(index, to);
+    };
+
     return (
-        <article class={classes}>
+        <article
+            class={classes}
+            data-entry={entry.Id}
+            style={shift === 0 ? undefined : { transform: `translateY(${shift}px)` }}
+        >
+            <button
+                type="button"
+                class="entry__grip"
+                aria-label={t('playlist.reorder', { title: entry.Title, place: index + 1, of: count })}
+                disabled={count < 2}
+                onPointerDown={grab}
+                onKeyDown={byKey}
+            >
+                <span class="grip__place">{index + 1}</span>
+                <span class="grip__dots">
+                    <GripIcon />
+                </span>
+            </button>
+
             <div class="entry__thumb">
                 <Frame entry={entry} speaker={speaker} />
                 <span class="entry__length">{clockText(entry.Duration)}</span>
+                {/* The room's own sign of life on the row the room is on. It says nothing the
+                    words do not; it is there so the eye finds the row without reading. */}
+                {playing ? (
+                    <span class="entry__beat" aria-hidden="true">
+                        <i />
+                        <i />
+                        <i />
+                    </span>
+                ) : null}
             </div>
 
             <div class="entry__what">
@@ -191,50 +309,26 @@ const Row = ({ entry, index, last, members, me, playing, hasAgent, speaker, acti
                     </span>
                 ) : (
                     <span class="entry__path" title={copy.path}>
-                        {copy.path}
+                        {/* One left-to-right run inside a right-to-left box: that is what
+                            keeps a long path cut at the front and its leading slash at the
+                            front too. See `.entry__path` in the stylesheet. */}
+                        <bdi>{copy.path}</bdi>
                     </span>
                 )}
-            </div>
 
-            {/*
-             * Your own shift, in the row about your own copy. The audio correlator is good
-             * and not perfect, and a copy that sits a tenth of a second out is a thing only
-             * the person watching can judge. It used to be judgeable only from mpv's own
-             * window, with Alt-arrows — no use at all to somebody reading the room on another
-             * screen, and invisible to anybody who never learnt the keys. Yours alone: nobody
-             * else's picture moves.
-             */}
-            {copy.holding !== null && canPlay(copy.holding) ? (
-                <div class="entry__nudge">
-                    <button
-                        type="button"
-                        class="tiny"
-                        aria-label={t('playlist.nudgeBack', { title: entry.Title })}
-                        onClick={() => actions.nudge(entry.Id, nudgedBy(copy.manual) - 100)}
-                    >
-                        −100 ms
-                    </button>
-                    <span class="entry__nudge-now">{shiftText(copy.manual, t)}</span>
-                    <button
-                        type="button"
-                        class="tiny"
-                        aria-label={t('playlist.nudgeOn', { title: entry.Title })}
-                        onClick={() => actions.nudge(entry.Id, nudgedBy(copy.manual) + 100)}
-                    >
-                        +100 ms
-                    </button>
-                    {copy.manual === null || copy.manual === 0 ? null : (
-                        <button
-                            type="button"
-                            class="tiny"
-                            aria-label={t('playlist.nudgeClear', { title: entry.Title })}
-                            onClick={() => actions.nudge(entry.Id, 0)}
-                        >
-                            {t('playlist.nudgeReset')}
-                        </button>
-                    )}
-                </div>
-            ) : null}
+                {/*
+                 * Your own shift, in the row about your own copy. Yours alone: nobody else's
+                 * picture moves. See `Nudge.tsx` for why it is a slider and not two buttons.
+                 */}
+                {copy.holding !== null && canPlay(copy.holding) ? (
+                    <Nudge
+                        entry={entry}
+                        manual={copy.manual}
+                        speaker={speaker}
+                        onShift={(ms) => actions.nudge(entry.Id, ms)}
+                    />
+                ) : null}
+            </div>
 
             <div class="entry__availability">
                 <span class="entry__headline">{say(availability.headline)}</span>
@@ -242,32 +336,6 @@ const Row = ({ entry, index, last, members, me, playing, hasAgent, speaker, acti
             </div>
 
             <div class="entry__do">
-                <button
-                    type="button"
-                    class="tiny"
-                    aria-label={t('playlist.moveUp', { title: entry.Title })}
-                    disabled={index === 0}
-                    onClick={() => actions.move(entry.Id, index - 1)}
-                >
-                    ↑
-                </button>
-                <button
-                    type="button"
-                    class="tiny"
-                    aria-label={t('playlist.moveDown', { title: entry.Title })}
-                    disabled={last}
-                    onClick={() => actions.move(entry.Id, index + 1)}
-                >
-                    ↓
-                </button>
-                <button
-                    type="button"
-                    class="tiny"
-                    aria-label={t('playlist.remove', { title: entry.Title })}
-                    onClick={() => actions.remove(entry.Id)}
-                >
-                    ×
-                </button>
                 {playing ? (
                     <span class="entry__playing">{t('playlist.playing')}</span>
                 ) : (
@@ -285,6 +353,14 @@ const Row = ({ entry, index, last, members, me, playing, hasAgent, speaker, acti
                         {t('playlist.watch')}
                     </button>
                 )}
+                <button
+                    type="button"
+                    class="tiny tiny--drop"
+                    aria-label={t('playlist.remove', { title: entry.Title })}
+                    onClick={() => actions.remove(entry.Id)}
+                >
+                    <CrossIcon />
+                </button>
             </div>
         </article>
     );

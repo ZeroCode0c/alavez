@@ -44,3 +44,22 @@ export const PlusIcon = () => (
         <path d="M12 5v14M5 12h14" />
     </svg>
 );
+
+/** Two columns of dots: the handle you pick a row up by. */
+export const GripIcon = () => (
+    <svg width="12" height="16" viewBox="0 0 12 16" fill="currentColor" aria-hidden="true">
+        <circle cx="4" cy="3" r="1.4" />
+        <circle cx="8" cy="3" r="1.4" />
+        <circle cx="4" cy="8" r="1.4" />
+        <circle cx="8" cy="8" r="1.4" />
+        <circle cx="4" cy="13" r="1.4" />
+        <circle cx="8" cy="13" r="1.4" />
+    </svg>
+);
+
+/** Two lines crossed, for taking something out of the playlist. */
+export const CrossIcon = () => (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="M6 6l12 12M18 6 6 18" />
+    </svg>
+);

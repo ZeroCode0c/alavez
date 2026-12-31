@@ -41,8 +41,40 @@ All notable changes to this project are documented here. The format follows
   button starts the agent. `alavez://watch?url=<the invite link>` is the one invite link with
   a wrapper a browser can route, and it reads back as exactly the room it wraps.
 
+### Changed
+
+- **A row is moved by picking it up.** The playlist said *drag to reorder* and could not be
+  dragged: what it had was two arrows per row, each able to say only "one place up", so
+  sending the last film of an evening to the top was as many presses as there were rows. Now
+  the row has a grip -- its own number until you reach for it -- and the row follows the
+  pointer while the rest of the list opens a gap for it. The grip is a button, so the
+  keyboard still orders the list: the arrows move a row one place and `Home` and `End` send
+  it to either end in one press. The order a drop asks for is drawn at once, before the
+  coordinator has answered, and gives way the moment the room says what the playlist is.
+  Mouse, finger and pen take the same path (pointer events), and `Escape` calls a drag off.
+- **Your own shift on your own copy is a slider.** Two buttons that moved it 100 ms a press
+  said nothing about how far out you already were and took eight presses to cross a second.
+  The slider shows the shift and its range at once, steps in 10 ms from the keyboard, and
+  stretches to hold a shift bigger than it was drawn for. It tells the room when you let go
+  of it and not while it moves: every shift is a broadcast to everybody and a reseek on your
+  own player. The way back to nothing is still one press, and it appears only once there is
+  something to undo.
+- **A playlist row lays itself out by how wide its own column is**, not how wide the window
+  is -- it sits beside the sidebar and is narrow long before the window ever is. Narrow, the
+  five things a row says stack instead of overlapping each other.
+- **The row the room is on is marked in blue, not green.** Green is one of the three
+  availability colours and means *everybody has this one*, which is a different thing the
+  same row already says two columns to the left.
+
 ### Fixed
 
+- **A path no longer reads with its first slash at the end.** Long paths are cut at the
+  front, because the end of a path is the part that says which film it is -- and the
+  right-to-left direction that buys that was reordering the leading `/` to the far end, so
+  `/media/x.mkv` read back as `media/x.mkv/`.
+- **The "I have this one" button is no longer sliced in half** on a narrow row: it was being
+  clipped by the rule that cuts long paths, which is for paths and not for a sentence with a
+  button after it.
 - **Closing the last page ends the room again.** Found by measuring a live coordinator rather
   than by reading it: with the agent now attached to the same member as the browser, closing
   the page left that member `Here` through its agent, so the room stayed *occupied* and the

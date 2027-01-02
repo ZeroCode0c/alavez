@@ -57,11 +57,35 @@ pub const MAX_WAIT: Duration = Duration::from_secs(10);
 /// the room moves onto the measurement.
 ///
 /// Not a tolerance for players — each member has its own, from [`mod@crate::score`] — but a
-/// deadband for the room's clock. Every heartbeat disagrees by a little: the leader's reading
-/// is timestamped on its own clock and the room anchors to when the frame arrived, which costs
-/// up to half a round trip. A quarter of a second is well above that and well below anything a
-/// person notices.
+/// deadband for the room's clock. Every heartbeat disagrees by a little, because a position
+/// read off a decoding player and a position worked out by arithmetic are never the same
+/// number to the millisecond. What it is *not* sized for is the link: the reading is compared
+/// at the moment it was taken, so however long the frame spent in flight does not enter the
+/// comparison at all. A quarter of a second is well above a player's own reading noise and
+/// well below anything a person notices.
 pub const RESYNC_THRESHOLD: ContentTicks = ContentTicks(250 * TICKS_PER_MS);
+
+/// How stale a heartbeat's own timestamp may be and still move the room's clock.
+///
+/// A reading older than this is not so much wrong as unusable: either the member's estimate of
+/// this clock is badly out, or the frame sat in a queue for longer than the room would wait for
+/// anything, and in both cases the room is better off going on extrapolating. Comfortably past
+/// [`crate::election::HEARTBEAT_TIMEOUT`], so a heartbeat that still counts for liveness is
+/// never thrown away here.
+pub const MAX_HEARTBEAT_AGE: Duration = Duration::from_secs(5);
+
+/// How far ahead of the coordinator's own clock a heartbeat may claim to have been read.
+///
+/// Nothing is measured in the future. The slack covers the rounding and the half millisecond
+/// the agent's offset is allowed to be out by; past it the member's estimate of this clock is
+/// broken, and a reading that cannot be placed on the room's timeline cannot anchor it.
+pub const MAX_HEARTBEAT_LEAD: Duration = Duration::from_millis(1_000);
+
+/// A duration as whole milliseconds, for comparing against wire times.
+#[must_use]
+fn ms(d: Duration) -> i64 {
+    i64::try_from(d.as_millis()).unwrap_or(i64::MAX)
+}
 
 /// The longest name the room will carry.
 ///
@@ -271,6 +295,24 @@ impl Playback {
             Self::Idle | Self::Waiting { .. } | Self::Paused { .. } => Playing::No,
         }
     }
+}
+
+/// What a heartbeat says: where the leader's player was, and when it was there.
+///
+/// The four fields of `ClientFrame::Heartbeat` that are about the player, kept together
+/// because they are only meaningful together. `position` without `at` is a number with no
+/// moment attached, and a number with no moment attached is not a measurement: see
+/// [`Room::reanchor`], where taking them apart used to turn a slow link into drift.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reading {
+    /// Which entry the player was on.
+    pub entry: EntryId,
+    /// Where it was, on the content timeline.
+    pub position: ContentTicks,
+    /// When it was there, by the member's own clock corrected to this one.
+    pub at: WireTime,
+    /// Whether it was actually playing.
+    pub is_playing: bool,
 }
 
 /// A room.
@@ -861,9 +903,7 @@ impl Room {
         &mut self,
         who: &MemberId,
         epoch: proto::ids::Epoch,
-        entry: &EntryId,
-        position: ContentTicks,
-        is_playing: bool,
+        reading: &Reading,
         now: Instant,
     ) -> Vec<Effect> {
         if epoch != self.election.epoch() {
@@ -876,9 +916,9 @@ impl Room {
         }
         let playing = self.playback.playing();
         self.election
-            .record_heartbeat(who, is_playing, playing, now);
+            .record_heartbeat(who, reading.is_playing, playing, now);
 
-        let mut effects = self.reanchor(who, entry, position, now);
+        let mut effects = self.reanchor(who, reading, now);
         effects.extend(self.settle(now));
         effects
     }
@@ -891,50 +931,86 @@ impl Room {
     /// disagree, the measurement wins — *measure, never predict* — and the room says so with a
     /// `Sync` so everybody else corrects too.
     ///
-    /// Three conditions, each of which is a bug if dropped:
+    /// **The reading is placed at `at`, the moment it was taken, and never at the moment it
+    /// arrived.** The agent samples `position` and `at` from the same instant and says so; the
+    /// difference between `at` and now is the link, and the link is not drift. Anchoring on
+    /// arrival instead makes the leader's one-way delay look exactly like a leader that is
+    /// running behind, and on a line where that delay is a few hundred milliseconds — a phone's
+    /// hotspot, say — it crosses [`RESYNC_THRESHOLD`] on its own. The room then steps its clock
+    /// back by the delay, tells everybody to correct to it, and does it again on the next spike,
+    /// so a jittery link is turned into a room that tugs. The field to do it properly has been
+    /// on the wire from the first version.
+    ///
+    /// Four conditions, each of which is a bug if dropped:
     ///
     /// - **Only the leader.** Anybody else's position is their own problem to fix against the
     ///   room, not the room's to adopt.
     /// - **Only for the entry the room is playing.** A heartbeat about something else is from a
     ///   player that has not caught up with a change yet, and following it would drag the room
     ///   onto a film it had left.
-    /// - **Only past [`RESYNC_THRESHOLD`].** Every heartbeat disagrees a little, because `at` is
-    ///   on the leader's clock and this is anchored to when the frame arrived, which costs up to
-    ///   half a round trip. Re-anchoring on every heartbeat would make that jitter the clock.
-    fn reanchor(
-        &mut self,
-        who: &MemberId,
-        entry: &EntryId,
-        position: ContentTicks,
-        now: Instant,
-    ) -> Vec<Effect> {
+    /// - **Only a reading that can be placed.** See [`MAX_HEARTBEAT_AGE`] and
+    ///   [`MAX_HEARTBEAT_LEAD`]: a timestamp outside that window says the member cannot tell
+    ///   what time it is here, and a position with no usable moment attached is not a
+    ///   measurement of anything.
+    /// - **Only past [`RESYNC_THRESHOLD`].** A reading off a decoding player and a position
+    ///   worked out by arithmetic always disagree a little. Re-anchoring on every heartbeat
+    ///   would make that noise the room's clock.
+    fn reanchor(&mut self, who: &MemberId, reading: &Reading, now: Instant) -> Vec<Effect> {
         if self.election.leader() != Some(who) {
             return Vec::new();
         }
-        let Playback::Playing { entry: current, .. } = self.playback.clone() else {
+        let Playback::Playing {
+            entry: current,
+            from,
+            since,
+        } = self.playback.clone()
+        else {
             return Vec::new();
         };
-        if &current != entry {
+        if current != reading.entry {
             return Vec::new();
         }
-        let Some(derived) = self.playback.position(now) else {
+        let Reading { position, at, .. } = *reading;
+
+        // How long ago the reading was taken, on this clock. Negative means it claims to be
+        // from the future, which a little of is rounding and a lot of is a broken estimate.
+        let behind_by = self.wire(now).0.saturating_sub(at.0);
+        if behind_by > ms(MAX_HEARTBEAT_AGE) || behind_by < -ms(MAX_HEARTBEAT_LEAD) {
             return Vec::new();
-        };
+        }
+
+        // Where the room had the entry at that same moment, by the same arithmetic the rest of
+        // the room uses, extrapolated backwards rather than forwards. Like against like.
+        let elapsed_ms = at.0.saturating_sub(self.wire(since).0);
+        let derived = ContentTicks(
+            from.0
+                .saturating_add(elapsed_ms.saturating_mul(TICKS_PER_MS)),
+        );
 
         let apart = (position.0 - derived.0).abs();
         if apart <= RESYNC_THRESHOLD.0 {
             return Vec::new();
         }
 
+        // Carried forward from when it was measured to now, for the same reason: the anchor is
+        // where the leader *is*, not where it was while the frame was in flight. Without this
+        // the room would step back by `behind_by` on every re-anchor, which is the bug above
+        // wearing a different hat.
+        let carried = ContentTicks(
+            position
+                .0
+                .saturating_add(behind_by.saturating_mul(TICKS_PER_MS)),
+        );
+
         self.playback = Playback::Playing {
             entry: current.clone(),
-            from: position,
+            from: carried,
             since: now,
         };
         vec![Effect::Broadcast(Box::new(ServerFrame::Act(
             proto::frames::Command::Sync {
                 entry: current,
-                position,
+                position: carried,
                 at: self.wire(now),
             },
         )))]

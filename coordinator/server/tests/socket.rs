@@ -647,6 +647,72 @@ async fn everybody_is_told_to_play_and_the_room_keeps_saying_where_it_is() {
 }
 
 #[tokio::test]
+async fn a_heartbeat_that_took_a_while_to_arrive_is_not_a_leader_running_late() {
+    let address = coordinator().await;
+    let token = make_room(address).await;
+    let (mut room, mut agent, _) = member(address, &token).await;
+    let entry = add(&mut room, film("Stalker", "a1b2c3d4e5f60718", 9_660)).await;
+
+    say(
+        &mut room,
+        &ClientFrame::Play {
+            entry: entry.clone(),
+            from: Some(ContentTicks(600 * SECOND)),
+        },
+    )
+    .await;
+    let (from, at) = until(&mut room, |frame| match frame {
+        ServerFrame::Act(proto::frames::Command::Play { position, at, .. }) => {
+            Some((*position, *at))
+        }
+        _ => None,
+    })
+    .await;
+    let epoch = until(&mut room, |frame| match frame {
+        ServerFrame::Snapshot { snapshot } => snapshot.leader.as_ref().map(|l| l.epoch),
+        _ => None,
+    })
+    .await;
+
+    // Long enough that a room anchoring on arrival would be past RESYNC_THRESHOLD. A deadline
+    // is the thing under test here, so this one is waited out rather than waited for.
+    tokio::time::sleep(Duration::from_millis(600)).await;
+
+    // The leader was exactly where the room said, at exactly the moment the room said it, and
+    // says so. Everything between then and now is the link.
+    say(
+        &mut agent,
+        &ClientFrame::Heartbeat {
+            epoch,
+            entry: entry.clone(),
+            position: from,
+            is_playing: true,
+            at,
+        },
+    )
+    .await;
+
+    // Nothing for a second and a half, through the room's own tick and its snapshots.
+    let tugged = tokio::time::timeout(Duration::from_millis(1_500), async {
+        loop {
+            match next(&mut room).await {
+                Some(ServerFrame::Act(proto::frames::Command::Sync { position, .. })) => {
+                    return position;
+                }
+                Some(ServerFrame::Ping) => say(&mut room, &ClientFrame::Pong).await,
+                Some(_) => {}
+                None => return ContentTicks(0),
+            }
+        }
+    })
+    .await;
+    assert!(
+        tugged.is_err(),
+        "the time the frame spent in flight was read as drift and the room was told to chase it: {tugged:?}"
+    );
+}
+
+#[tokio::test]
 async fn asking_for_the_file_dialog_reaches_your_own_agent_and_nobody_else() {
     let address = coordinator().await;
     let token = make_room(address).await;

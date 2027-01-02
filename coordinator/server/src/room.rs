@@ -25,7 +25,7 @@ use crate::config::Limits;
 use crate::ids;
 use crate::msg::{RoomMsg, Stored};
 use crate::registry::{Handle, Registry};
-use core_room::{Effect, Room};
+use core_room::{Effect, Reading, Room};
 use proto::frames::{ClientFrame, ServerFrame};
 use proto::ids::{AttachmentId, AttachmentKind, EntryId, MemberId, RoomId, RoomToken};
 use proto::{ContentTicks, LocalTicks, SourceMap, WireTime};
@@ -363,15 +363,27 @@ impl Task {
             ClientFrame::SetManualOffset { entry, offset } => {
                 self.room.set_manual_offset(&who, &entry, offset, now)
             }
+            // `at` is the whole point of a heartbeat: the moment the position was read. It
+            // travels with the position, because the room places the reading at that moment,
+            // and the time the frame spent on the wire is then not mistaken for a leader that
+            // has fallen behind.
             ClientFrame::Heartbeat {
                 epoch,
                 entry,
                 position,
                 is_playing,
-                ..
-            } => self
-                .room
-                .heartbeat(&who, epoch, &entry, position, is_playing, now),
+                at,
+            } => self.room.heartbeat(
+                &who,
+                epoch,
+                &Reading {
+                    entry,
+                    position,
+                    at,
+                    is_playing,
+                },
+                now,
+            ),
             ClientFrame::Report(metrics) => self.room.report(&who, metrics, now),
             ClientFrame::Buffering { .. } => self.room.buffering(&who, true, now),
             ClientFrame::Ready { .. } => self.room.buffering(&who, false, now),

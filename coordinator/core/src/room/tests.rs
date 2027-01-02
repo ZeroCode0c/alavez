@@ -453,12 +453,16 @@ fn a_heartbeat_from_an_old_epoch_is_refused() {
     let now = Instant::now();
     let mut room = populated(2, now);
 
+    let at = room.wire(now);
     let effects = room.heartbeat(
         &member(1),
         Epoch(99),
-        &entry_id(1),
-        ContentTicks(0),
-        true,
+        &Reading {
+            entry: entry_id(1),
+            position: ContentTicks(0),
+            at,
+            is_playing: true,
+        },
         now,
     );
 
@@ -816,9 +820,28 @@ fn watching(now: Instant) -> (Room, Instant) {
     (room, until)
 }
 
+/// A heartbeat that was read at the moment it arrived: no link between them at all.
 fn beat(room: &mut Room, who: &MemberId, position: ContentTicks, now: Instant) -> Vec<Effect> {
+    let at = room.wire(now);
+    beat_read_at(room, who, position, at, now)
+}
+
+/// A heartbeat that was read at `at` and arrived at `now`, which is every real one.
+fn beat_read_at(
+    room: &mut Room,
+    who: &MemberId,
+    position: ContentTicks,
+    at: WireTime,
+    now: Instant,
+) -> Vec<Effect> {
     let epoch = room.snapshot(now).leader.expect("a leader").epoch;
-    room.heartbeat(who, epoch, &entry_id(1), position, true, now)
+    let reading = Reading {
+        entry: entry_id(1),
+        position,
+        at,
+        is_playing: true,
+    };
+    room.heartbeat(who, epoch, &reading, now)
 }
 
 #[test]
@@ -873,6 +896,109 @@ fn a_leader_genuinely_adrift_becomes_the_clock() {
 }
 
 #[test]
+fn a_leader_on_a_slow_link_does_not_move_the_room() {
+    let (mut room, started) = watching(Instant::now());
+    // The reading was taken a second ago and the frame has only just arrived: a phone's
+    // hotspot on a bad afternoon. The leader is in perfect step at the moment it measured.
+    let read_at = started + Duration::from_secs(60);
+    let arrived = read_at + Duration::from_millis(1_000);
+    let measured = room.playback().position(read_at).expect("playing");
+    let derived_on_arrival = room.playback().position(arrived).expect("playing");
+    let taken = room.wire(read_at);
+
+    let effects = beat_read_at(&mut room, &member(1), measured, taken, arrived);
+
+    assert!(
+        !effects.iter().any(|e| matches!(e, Effect::Broadcast(f)
+            if matches!(f.as_ref(), ServerFrame::Act(proto::frames::Command::Sync { .. })))),
+        "a second of link was read as a second of drift, and the whole room was told to chase it"
+    );
+    assert_eq!(
+        room.playback().position(arrived),
+        Some(derived_on_arrival),
+        "the room stepped its clock back by however long the frame was in flight"
+    );
+}
+
+#[test]
+fn a_re_anchor_carries_the_measurement_forward_to_now() {
+    let (mut room, started) = watching(Instant::now());
+    let read_at = started + Duration::from_secs(60);
+    let arrived = read_at + Duration::from_millis(400);
+    // Genuinely adrift: thirty seconds ahead of where the room had it, measured at `read_at`.
+    let measured = ContentTicks(90 * SECOND);
+    let taken = room.wire(read_at);
+
+    let effects = beat_read_at(&mut room, &member(1), measured, taken, arrived);
+
+    let synced = effects.iter().find_map(|e| match e {
+        Effect::Broadcast(f) => match f.as_ref() {
+            ServerFrame::Act(proto::frames::Command::Sync { position, .. }) => Some(*position),
+            _ => None,
+        },
+        _ => None,
+    });
+    let carried = ContentTicks(measured.0 + 400 * TICKS_PER_MS);
+    assert_eq!(
+        synced,
+        Some(carried),
+        "the room anchored on where the leader was when the frame left, not where it is"
+    );
+    assert_eq!(room.playback().position(arrived), Some(carried));
+}
+
+#[test]
+fn a_heartbeat_that_cannot_say_when_it_was_read_anchors_nothing() {
+    for claimed in [
+        Duration::from_secs(30), // far too stale to place
+        Duration::from_secs(0),  // the control: read on arrival
+    ] {
+        let (mut room, started) = watching(Instant::now());
+        let arrived = started + Duration::from_secs(60);
+        let read_at = room.wire(arrived).0 - ms(claimed);
+        let derived = room.playback().position(arrived).expect("playing");
+
+        beat_read_at(
+            &mut room,
+            &member(1),
+            ContentTicks(90 * SECOND),
+            WireTime(read_at),
+            arrived,
+        );
+
+        let moved = room.playback().position(arrived) != Some(derived);
+        assert_eq!(
+            moved,
+            claimed == Duration::from_secs(0),
+            "a reading claiming to be {claimed:?} old"
+        );
+    }
+}
+
+#[test]
+fn a_heartbeat_read_in_the_future_anchors_nothing() {
+    let (mut room, started) = watching(Instant::now());
+    let arrived = started + Duration::from_secs(60);
+    let derived = room.playback().position(arrived).expect("playing");
+    // A member whose estimate of this clock is five seconds fast.
+    let read_at = WireTime(room.wire(arrived).0 + 5_000);
+
+    beat_read_at(
+        &mut room,
+        &member(1),
+        ContentTicks(90 * SECOND),
+        read_at,
+        arrived,
+    );
+
+    assert_eq!(
+        room.playback().position(arrived),
+        Some(derived),
+        "a position measured in the future was allowed to move the room"
+    );
+}
+
+#[test]
 fn a_follower_adrift_is_its_own_problem() {
     let (mut room, started) = watching(Instant::now());
     let at = started + Duration::from_secs(60);
@@ -894,12 +1020,16 @@ fn a_heartbeat_about_another_entry_moves_nothing() {
     let derived = room.playback().position(at).expect("playing");
     let epoch = room.snapshot(at).leader.expect("a leader").epoch;
 
+    let read_at = room.wire(at);
     room.heartbeat(
         &member(1),
         epoch,
-        &entry_id(9),
-        ContentTicks(90 * SECOND),
-        true,
+        &Reading {
+            entry: entry_id(9),
+            position: ContentTicks(90 * SECOND),
+            at: read_at,
+            is_playing: true,
+        },
         at,
     );
 

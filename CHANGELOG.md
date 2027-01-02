@@ -68,6 +68,23 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **A heartbeat that took a while to arrive is no longer read as a leader running late.** The
+  leader says where its player was *and when it was there*, sampled from the same instant;
+  `ClientFrame::Heartbeat.at` is documented as "when it was there, by its own clock corrected to
+  the coordinator's" and the agent has filled it in from the first version. The coordinator
+  destructured it away with `..` and compared the reading against where it had the entry **on
+  arrival**, which makes the leader's one-way delay indistinguishable from a leader that has
+  fallen behind. On a LAN that delay is a millisecond and nothing ever came near the
+  quarter-second deadband, so the field was dead wiring that looked alive. Through a phone's
+  hotspot it is hundreds of milliseconds: the room answered each spike by stepping its own clock
+  **back** by the delay and broadcasting a `Sync`, so every follower corrected to a position
+  that was wrong by however long that one frame had spent in flight -- and again on the next
+  spike, and the next. A jittery link was turned into a room that tugs, periodically, for
+  everybody in it. The reading is now placed at the moment it was taken and carried forward to
+  now, so the arithmetic does not contain the link at all; a timestamp too stale or too far
+  ahead to place anchors nothing rather than anchoring something wrong. Caught over a real
+  socket, because the bug was in the wiring and not in the room: `core` was tested, correct, and
+  was never handed the field.
 - **A path no longer reads with its first slash at the end.** Long paths are cut at the
   front, because the end of a path is the part that says which film it is -- and the
   right-to-left direction that buys that was reordering the leading `/` to the far end, so

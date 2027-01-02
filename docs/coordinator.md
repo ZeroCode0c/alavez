@@ -139,6 +139,15 @@ impl SourceMap {
 Positions on the wire, in heartbeats, in `Sync` commands and in the ready/buffering reports are all
 `ContentTicks`. A member's own player position is `LocalTicks`. There is no `impl Add` between them.
 
+And every one of them travels with the moment it was true. A `ContentTicks` on its own is not a
+measurement: `Heartbeat` carries `at`, the room compares the reading against where it had the entry
+*at that moment*, and a `Sync` names the moment its position belongs to. The arithmetic is then
+independent of how long any frame spent in flight, which is what lets the room's clock survive a
+link whose delay is both large and variable. Comparing a reading against the room's position *on
+arrival* instead makes one-way delay indistinguishable from a leader running behind — on a hotspot
+it crosses `RESYNC_THRESHOLD` unaided, and the room answers by stepping its own clock back by the
+delay and telling everybody to follow.
+
 ### 5.2 A member cannot be in two source states at once
 
 Today this is four independent fields: `Source: MemberSourceStatus?`, `AlignmentInFlight: bool`,

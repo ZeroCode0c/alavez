@@ -43,6 +43,25 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **The agent's estimate of the room's clock is walked in, never handed over in one piece.** The
+  estimate itself is a step function: it changes when a measurement with a shorter round trip
+  arrives or when the one in use ages out of the window, and on an asymmetric line two estimates
+  can disagree by tens of milliseconds. Handed over whole, that moves the room's entire timeline
+  at once, which the follower cannot tell from the film having jumped -- and corrects as though
+  it had. A change is now applied at one per cent of wall clock, slowly enough that no correction
+  cycle sees enough of it to act on; only a change too big to walk in, which is a stale estimate
+  rather than a noisy one, still lands at once. NTP's own rule, for NTP's own reason.
+- **A line whose round trips wobble is measured four times a minute instead of once.** Eight
+  measurements a minute apart span seven minutes, so the one in use was both the oldest and the
+  least like the others exactly when it mattered. Sparse traffic is its own problem on a mobile
+  link, where a radio that has been idle takes hundreds of milliseconds to answer the first thing
+  you ask it. A steady line still asks once a minute and the traffic is unchanged.
+- **Offsets that disagree are reported as jitter even when the round trips agree.** What the room
+  sizes a member's tolerance from, and scores it for keeping the time, is how unsteady that member
+  is -- and on a link whose two directions are not the same speed the round trips can be
+  consistent to the millisecond while the offsets they imply are tens of milliseconds apart. It is
+  the offset the room's timeline is built on. Reporting only the round trips told the room such a
+  member was steady while its clock was the thing moving.
 - **A row is moved by picking it up.** The playlist said *drag to reorder* and could not be
   dragged: what it had was two arrows per row, each able to say only "one place up", so
   sending the last film of an evening to the top was as many presses as there were rows. Now

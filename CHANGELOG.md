@@ -8,6 +8,26 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **The five-second snapshot no longer drags every picture in the room backwards.** The
+  coordinator tells everybody the whole room every five seconds, and the agent read the playback
+  in that snapshot as the command that would have produced it -- which is right for somebody who
+  joined mid-film and wrong for everybody already watching, because it seeks the picture back
+  onto the room's arithmetic whether or not the gap was worth a correction. A third of a second
+  of slack, deliberately allowed by the tolerance, was thrown away twelve times a minute. On the
+  member keeping the time it was worse than a jump, it was a loop: the seek left that player
+  behind the room's own arithmetic, its next heartbeat reported exactly that, the coordinator
+  re-anchored the room's clock backwards onto it -- `RESYNC_THRESHOLD` is 250 ms and the seek
+  cost more than that -- and five seconds later the snapshot did it again. A real log shows it
+  unmistakably: a `Sync` stepping the room back 316, 335, 348, 407, 466, 509 ms, six tenths of a
+  second after every single `Play`, never at any other time, for as long as the room was open.
+  An anchor identical to the one already being followed now asks for nothing. Identical, not
+  close: a `Seek` whose frame went missing still differs, and is still obeyed on the next
+  snapshot, which is what the snapshot is for. What the picture should do about a *gap* was
+  always the follower's decision, with the tolerance and the smoothness switch in hand.
+- **A repeated snapshot and a command are no longer the same sentence in the log.** The room
+  *says* something, or its snapshot still *shows* it. Calling both the room speaking made the
+  log read like a coordinator shouting `Play` twelve times a minute, which is how long it took
+  to notice that it was not one.
 - **The agent no longer starts twenty-six `ffmpeg` processes at once and then wonders why the
   film stutters.** Adding a season to a room kicked off one fingerprint per entry immediately, in
   parallel: a real log shows twenty-six `Extracting the audio fingerprint of …` lines inside forty

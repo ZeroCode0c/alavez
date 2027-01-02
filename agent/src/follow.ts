@@ -411,6 +411,10 @@ export class Follower {
     }
 
     async apply(command: Command): Promise<void> {
+        if (this.alreadyThere(command)) {
+            await this.agree(command.Command === 'Play');
+            return;
+        }
         switch (command.Command) {
             case 'Sync': {
                 // What the old reference said about this instant, before it is replaced: the
@@ -726,6 +730,64 @@ export class Follower {
         }
         this.restartTrail();
         if (!this.nudging) this.resetRate(entry);
+    }
+
+    /**
+     * Whether a command says exactly what is already being followed.
+     *
+     * The room sends its whole state every five seconds, and the agent reads the playback in
+     * that snapshot as the command that would have produced it, so that somebody who joined
+     * mid-film catches up to a room already watching. For everybody *else* it repeats an
+     * anchor they are already on -- and obeying the repetition meant seeking the picture back
+     * onto the room's arithmetic every five seconds, throwing away whatever the tolerance was
+     * deliberately allowing and never once consulting it.
+     *
+     * On the member keeping the time it was worse than a jump, because it was a loop: the seek
+     * put that player a third of a second behind the room's own arithmetic, its next heartbeat
+     * reported exactly that, the coordinator re-anchored the room's clock backwards onto it
+     * (`RESYNC_THRESHOLD` is 250 ms and the seek cost more than that), and five seconds later
+     * the next snapshot did it again. The logs show it plainly: a `Sync` stepping the room back
+     * 300-500 ms, six tenths of a second after every single `Play`, for as long as the room was
+     * open. Nobody had asked for any of it.
+     *
+     * Identical, not close. A `Seek` whose frame went missing leaves an anchor that differs,
+     * and is obeyed. What the picture should do about a *gap* is the tick's decision, with the
+     * tolerance and the smoothness switch in hand; it was never a snapshot's.
+     */
+    private alreadyThere(command: Command): boolean {
+        const held = this.reference;
+        if (!held) return false;
+        if (command.Command === 'Play') {
+            return (
+                held.running &&
+                held.entry === command.Entry &&
+                held.position === command.Position &&
+                held.at === command.At
+            );
+        }
+        if (command.Command === 'Pause') {
+            // A paused anchor carries no moment -- `Pause` has no `At`, because a thing that is
+            // not moving is where it is whenever you look -- so entry and position are all of it.
+            return !held.running && held.entry === command.Entry && held.position === command.Position;
+        }
+        return false;
+    }
+
+    /**
+     * The anchor has not moved, so the picture must not either -- but whether it is *running*
+     * still has to agree.
+     *
+     * A player stopped by something outside the room, or whose start was lost, used to be put
+     * back in motion by the next repeated command, as a side effect of obeying it. That is
+     * worth keeping and costs nothing, because starting a player that is already playing is
+     * the one thing here that does not move the picture. A start already arranged for a moment
+     * still to come is not overtaken, and a player filling its buffer is left alone: it is
+     * doing the right thing and the room can wait.
+     */
+    private async agree(running: boolean): Promise<void> {
+        if (this.scheduled !== null || this.player.isBuffering()) return;
+        if (running && !this.player.isPlaying()) await this.player.play();
+        if (!running && this.player.isPlaying()) await this.player.pause();
     }
 
     /** Everything forgotten: a new entry, a new room, a reconnection. */

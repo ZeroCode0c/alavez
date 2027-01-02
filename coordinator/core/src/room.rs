@@ -1094,7 +1094,8 @@ impl Room {
         let step_ms = (carried.0 - derived.0) / TICKS_PER_MS;
         vec![
             Effect::Note(format!(
-                "room clock re-anchored {step_ms:+} ms onto the leader's reading                  (apart {} ms, threshold {} ms, reading {} ms old)",
+                "room clock re-anchored {step_ms:+} ms onto the leader's reading \
+                 (apart {} ms, threshold {} ms, reading {} ms old)",
                 apart / TICKS_PER_MS,
                 RESYNC_THRESHOLD.0 / TICKS_PER_MS,
                 behind_by,

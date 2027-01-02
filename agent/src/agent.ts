@@ -493,15 +493,21 @@ export class Agent {
         // to catch up to wherever the room already is.
         const playback = snapshot.Playback;
         if (playback.State === 'Playing') {
-            void this.act({
-                Type: 'Act',
-                Data: { Command: 'Play', Entry: playback.Entry, Position: playback.Position, At: playback.At },
-            });
+            void this.act(
+                {
+                    Type: 'Act',
+                    Data: { Command: 'Play', Entry: playback.Entry, Position: playback.Position, At: playback.At },
+                },
+                'shown',
+            );
         } else if (playback.State === 'Paused' || playback.State === 'Waiting') {
-            void this.act({
-                Type: 'Act',
-                Data: { Command: 'Pause', Entry: playback.Entry, Position: playback.Position },
-            });
+            void this.act(
+                {
+                    Type: 'Act',
+                    Data: { Command: 'Pause', Entry: playback.Entry, Position: playback.Position },
+                },
+                'shown',
+            );
         }
     }
 
@@ -527,13 +533,21 @@ export class Agent {
 
     // ---------- obeying ----------
 
-    private async act(frame: Extract<ServerFrame, { Type: 'Act' }>): Promise<void> {
+    private async act(
+        frame: Extract<ServerFrame, { Type: 'Act' }>,
+        how: 'said' | 'shown' = 'said',
+    ): Promise<void> {
         const command = frame.Data;
         // Every command the room gives, written down as it arrives. Four of the five can move
         // the picture, and a log that showed a player jumping with nothing beside it to say who
         // had asked for the jump was a log that could not answer the only question about one.
+        //
+        // The two are not the same sentence, because they are not the same event: the room
+        // *said* something, or the five-second snapshot still *shows* it. A log that called
+        // both of them the room speaking read like a coordinator shouting Play twelve times a
+        // minute, which is how long it took to find out that it was not.
         this.deps.logger.debug(
-            `the room says ${command.Command}` +
+            `the room ${how === 'said' ? 'says' : 'still shows'} ${command.Command}` +
                 (command.Command === 'Stop'
                     ? ''
                     : ` at ${(command.Position / TICKS_PER_MS / 1000).toFixed(2)}s of ${this.titleOf(command.Entry)}`),

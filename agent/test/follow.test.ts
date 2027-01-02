@@ -894,3 +894,116 @@ test('smoothness is the room’s word, so it can be turned on mid-film from the 
     assert.equal(h.moves.length, 1, 'and nothing has moved since');
     assert.equal(h.player.rate, 1);
 });
+
+/*
+ * The five-second snapshot.
+ *
+ * The coordinator sends the whole room to everybody every five seconds, and the agent reads
+ * the playback in it as the command that would have produced it, so that an agent joining
+ * mid-film catches up. These four say what that must *not* do to an agent already watching.
+ */
+
+test('a Play that only repeats the anchor being followed moves nothing', async () => {
+    const h = harness();
+    const play = {
+        Command: 'Play',
+        Entry: 'e1',
+        Position: contentTicks(0),
+        At: 6000,
+    } as const;
+    await h.follower.apply(play);
+    h.tick(1000);
+    await settle();
+    // A third of a second out and well inside the tolerance: exactly what the room is being
+    // asked to put up with, and exactly what the repeated command used to throw away.
+    h.tolerance = 2000;
+    h.player.position = localTicks(h.player.position + 330 * TICKS_PER_MS);
+    h.plays(2000);
+    const movedBefore = h.moves.length;
+    const seeksBefore = h.player.seeks.length;
+
+    await h.follower.apply(play);
+    h.tick(0);
+    await settle();
+    await settle();
+
+    assert.equal(h.player.seeks.length, seeksBefore, 'the picture was not moved');
+    assert.equal(h.moves.length, movedBefore, 'and nothing was announced, because nothing happened');
+});
+
+test('a Play that repeats the anchor still starts a player that had stopped', async () => {
+    const h = harness();
+    const play = {
+        Command: 'Play',
+        Entry: 'e1',
+        Position: contentTicks(0),
+        At: 6000,
+    } as const;
+    await h.follower.apply(play);
+    h.tick(1000);
+    await settle();
+    assert.equal(h.player.playing, true);
+    // Stopped by something that was not the room: a keypress at the player, a start that was
+    // lost. The repeated command is what used to put it back, and it still does.
+    h.player.playing = false;
+    const seeksBefore = h.player.seeks.length;
+
+    await h.follower.apply(play);
+    await settle();
+
+    assert.equal(h.player.playing, true, 'it is playing again');
+    assert.equal(h.player.seeks.length, seeksBefore, 'without the picture being moved to do it');
+});
+
+test('a Play with an anchor that differs is obeyed, because a frame can go missing', async () => {
+    const h = harness();
+    await h.follower.apply({
+        Command: 'Play',
+        Entry: 'e1',
+        Position: contentTicks(0),
+        At: 6000,
+    });
+    h.tick(1000);
+    await settle();
+    const seeksBefore = h.player.seeks.length;
+
+    // The room seeked an hour in and the `Seek` never arrived. The next snapshot says so.
+    await h.follower.apply({
+        Command: 'Play',
+        Entry: 'e1',
+        Position: contentTicks(3600 * 1000 * TICKS_PER_MS),
+        At: 7000,
+    });
+    h.tick(0);
+    await settle();
+    await settle();
+
+    assert.ok(h.player.seeks.length > seeksBefore, 'the picture went where the room is');
+    assert.ok(
+        (h.player.seeks.at(-1) as number) > 3500 * 1000 * TICKS_PER_MS,
+        `landed at ${h.player.seeks.at(-1)}`,
+    );
+});
+
+test('a Pause that only repeats where the room is paused moves nothing', async () => {
+    const h = harness();
+    const pause = {
+        Command: 'Pause',
+        Entry: 'e1',
+        Position: contentTicks(30 * 1000 * TICKS_PER_MS),
+    } as const;
+    await h.follower.apply(pause);
+    h.tick(0);
+    await settle();
+    await settle();
+    const seeksBefore = h.player.seeks.length;
+    const pausesBefore = h.player.pauses;
+
+    await h.follower.apply(pause);
+    h.tick(0);
+    await settle();
+    await settle();
+
+    assert.equal(h.player.seeks.length, seeksBefore, 'a paused picture is not re-seeked every five seconds');
+    assert.equal(h.player.pauses, pausesBefore, 'nor paused again');
+});

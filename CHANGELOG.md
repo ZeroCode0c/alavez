@@ -8,6 +8,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **A socket test no longer fails a NixOS build on a machine that is busy.** Waiting for a room to
+  be wiped is waiting on the room's own one-second heartbeat, not on a frame sent in answer to
+  one, and the twenty tests in that binary each run a runtime of their own: on a builder handing
+  them one or two cores between them, a timer due in a second can be held off for many. The
+  budget was the same ten seconds as every other wait and a loaded build blew through it, while
+  the very same derivation built where nothing else was running passed. Tick-driven waits now have
+  a budget of their own, which costs a passing test nothing -- it returns the moment the room is
+  gone.
 - **A step in the room's clock is no longer mistaken for a gap, which is what the tug was.** On a
   link whose round trip is of the same order as the coordinator's 250 ms re-anchor threshold, the
   room re-anchors onto the leader's reading every few seconds and steps its own clock a few

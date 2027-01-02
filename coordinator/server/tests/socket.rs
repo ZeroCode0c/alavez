@@ -29,6 +29,19 @@ const SECOND: i64 = 10_000_000;
 /// How long a test waits for a frame it expects. Generous: the room's own tick is a second.
 const PATIENCE: Duration = Duration::from_secs(10);
 
+/// How long a test waits for something only the room's own tick can do.
+///
+/// Much longer than [`PATIENCE`], and for a different reason. A frame the server sends in answer
+/// to a frame arrives as fast as the machine can carry it, so ten seconds of waiting for one is
+/// already an eternity. A room being wiped waits on the room's *heartbeat* instead: twenty tests
+/// in this binary run at once, each with a runtime of its own, and on a machine handing them one
+/// or two cores between them a timer that should fire in a second can be held off for many. This
+/// budget was ten seconds and a NixOS build on a loaded machine blew through it -- while the very
+/// same derivation, built where nothing else was running, passed. The cost of being generous here
+/// is nothing: the poll below returns the moment the room is gone, so a passing test never waits
+/// this long, and only a test that was going to fail takes longer to say so.
+const TICK_PATIENCE: Duration = Duration::from_secs(90);
+
 type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 /// A coordinator on a port of its own, serving nothing static.
@@ -348,7 +361,7 @@ async fn a_room_whose_last_member_leaves_is_over_at_once() {
     // arriving makes a room occupied again, which is the room's own rule (§8.5.1) and would
     // make this test pass by keeping the room alive.
     let jpeg = [0xff_u8, 0xd8, 0xff, 0xe0, 1, 2];
-    let wiped = tokio::time::timeout(PATIENCE, async {
+    let wiped = tokio::time::timeout(TICK_PATIENCE, async {
         loop {
             let (status, _) = request(
                 address,

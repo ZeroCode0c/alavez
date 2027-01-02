@@ -29,6 +29,16 @@ export interface WatchArgs {
     mpvArgs: string[];
     withMpv: boolean;
     verbose: boolean;
+    /**
+     * Whether the run is written down on this machine, which it is unless told otherwise.
+     *
+     * `--verbose` is about the terminal; this is about the file. They were one switch once,
+     * and the result was that the only runs anybody could look into afterwards were the ones
+     * already suspected of something.
+     */
+    withLog: boolean;
+    /** Somewhere other than `logPath()`: a scratch file, a tmpfs, a place that gets collected. */
+    logFile?: string;
 }
 
 export type ParsedArgs =
@@ -64,6 +74,7 @@ export function parseCli(argv: string[]): ParsedArgs {
         mpvArgs: [],
         withMpv: true,
         verbose: false,
+        withLog: true,
     };
     for (let i = 1; i < argv.length; i++) {
         const arg = argv[i] as string;
@@ -85,6 +96,13 @@ export function parseCli(argv: string[]): ParsedArgs {
                 break;
             case '--no-mpv':
                 args.withMpv = false;
+                break;
+            case '--log-file':
+                args.logFile = value(argv, ++i, arg);
+                args.withLog = true;
+                break;
+            case '--no-log':
+                args.withLog = false;
                 break;
             case '--verbose':
             case '-v':

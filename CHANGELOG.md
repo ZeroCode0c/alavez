@@ -8,6 +8,24 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **The agent writes every run down, so a night that went wrong can be read the morning after.**
+  Until now the only account of a run was whatever `--verbose` had printed to a terminal, and
+  the runs worth looking into are exactly the ones nobody suspected at the time: you cannot go
+  back and ask for `--verbose` yesterday. Worse, the agent's usual way in is the room's *Open in
+  mpv* button, which starts it with `Terminal=false`, no tty and standard error going nowhere --
+  so for the handover, the path this project recommends, there was no account of the night at
+  all. Every run is now appended to `$XDG_STATE_HOME/alavez/agent.log`
+  (`~/.local/state/alavez/agent.log`) at every level, `--verbose` or not: the gap measured once
+  a second with the tolerance, round trip, jitter, offset and rate trim beside it, every
+  reconnection, every copy nobody answered for, and the stack of whatever ended it. `--verbose`
+  now means only "say it on the terminal as well". Lines go down one at a time with `writeSync`,
+  because the run that ends in a crash or a `SIGKILL` is the one whose last line matters and a
+  buffered stream drops precisely that; the file rotates to `agent.log.1` at 4 MiB and keeps one
+  generation, so it cannot grow until somebody notices. It holds paths, room ids and error
+  messages that can include the invite link, so it is mode `600` under a `700` directory like
+  the config beside it (`SECURITY.md`). `--no-log` turns it off, `--log-file <path>` moves it,
+  and a log that cannot be opened or written is said once on the terminal and then abandoned --
+  a log is a convenience, and a convenience that can stop a film would be a bug.
 - **The drift is measured once and taken out of the rate, instead of corrected for ever.** Two
   copies aligned to the millisecond still come apart: a sound card's clock is a crystal and runs
   tens to hundreds of parts per million off anybody else's, the scale the correlator measured has

@@ -77,6 +77,14 @@ En NixOS, como servicio:
 }
 ```
 
+**Cuando una noche sale mal.** El agente apunta cada sesión en
+`~/.local/state/alavez/agent.log` (`$XDG_STATE_HOME/alavez/agent.log`), se haya pedido
+`--verbose` o no: el desfase que midió, qué hacía el reloj, cada reconexión, rotado a los
+4 MiB. Ese es el archivo que hay que leer, o que adjuntar a una incidencia — `--verbose` solo
+añade esas mismas líneas a la terminal, que una sala abierta desde el botón *Abrir en mpv* no
+tiene. `--no-log` lo apaga. El coordinador no tiene log propio: cuenta lo que hace por la
+salida de error, que con el servicio de arriba es `journalctl -u alavez`.
+
 **Lee [`SECURITY.md`](SECURITY.md) antes de atarlo a algo que alcance un desconocido.** El
 token de una sala es toda la pertenencia: no hay cuentas ni a quién pedirle permiso.
 

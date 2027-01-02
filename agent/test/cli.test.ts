@@ -182,3 +182,51 @@ test('--member is read off the command line', () => {
     assert.equal(args.cmd, 'watch');
     assert.equal(args.cmd === 'watch' ? args.member : null, 'm-7c4e');
 });
+
+test('the run is written down unless it is told not to be', () => {
+    // The default, and the reason this exists: a night nobody thought to ask about is the one
+    // that has to be readable afterwards.
+    const plain = parseCli(['watch', 'http://host:8347/n/tok-9']);
+    assert.ok(plain.cmd === 'watch');
+    assert.equal(plain.withLog, true);
+    assert.equal(plain.logFile, undefined);
+
+    const elsewhere = parseCli(['watch', 'http://host:8347/n/tok-9', '--log-file', '/tmp/sala.log']);
+    assert.ok(elsewhere.cmd === 'watch');
+    assert.equal(elsewhere.withLog, true);
+    assert.equal(elsewhere.logFile, '/tmp/sala.log');
+
+    const none = parseCli(['watch', 'http://host:8347/n/tok-9', '--no-log']);
+    assert.ok(none.cmd === 'watch');
+    assert.equal(none.withLog, false);
+
+    // Writing it down and saying it out loud are two different questions.
+    const quietButWritten = parseCli(['watch', 'http://host:8347/n/tok-9']);
+    assert.ok(quietButWritten.cmd === 'watch');
+    assert.equal(quietButWritten.verbose, false);
+    assert.equal(quietButWritten.withLog, true);
+
+    const loudAndUnwritten = parseCli(['watch', 'http://host:8347/n/tok-9', '-v', '--no-log']);
+    assert.ok(loudAndUnwritten.cmd === 'watch');
+    assert.equal(loudAndUnwritten.verbose, true);
+    assert.equal(loudAndUnwritten.withLog, false);
+});
+
+test('--log-file wants a path, and the last word on logging wins', () => {
+    assert.throws(() => parseCli(['watch', 'http://h/n/t', '--log-file']), (err: unknown) => {
+        assert.ok(err instanceof UsageError);
+        assert.equal(err.vars.option, '--log-file');
+        return true;
+    });
+
+    // Naming a file after --no-log is asking for that file; --no-log after naming one is not
+    // asking for any. Either way the last thing said is the thing meant.
+    const named = parseCli(['watch', 'http://h/n/t', '--no-log', '--log-file', '/tmp/a.log']);
+    assert.ok(named.cmd === 'watch');
+    assert.equal(named.withLog, true);
+    assert.equal(named.logFile, '/tmp/a.log');
+
+    const dropped = parseCli(['watch', 'http://h/n/t', '--log-file', '/tmp/a.log', '--no-log']);
+    assert.ok(dropped.cmd === 'watch');
+    assert.equal(dropped.withLog, false);
+});

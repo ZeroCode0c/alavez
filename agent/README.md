@@ -67,8 +67,35 @@ alavez-agent watch <room-url> [options]
   --mpv <path>      the mpv binary
   --mpv-arg <arg>   an extra argument for mpv; repeatable, and yours override ours
   --no-mpv          no player: the file work and the reporting only
-  --verbose         say what is happening
+  --verbose         say what is happening on the terminal as well
+  --log-file <path> write the run somewhere other than the usual place
+  --no-log          do not write the run down at all
 ```
+
+### What it writes down
+
+Every run is appended to `$XDG_STATE_HOME/alavez/agent.log` — `~/.local/state/alavez/agent.log`
+unless that variable says otherwise — at every level, `--verbose` or not. `--verbose` decides
+what the *terminal* hears; the file hears everything either way, because the run anybody needs
+to read afterwards is precisely the one nobody thought to ask about at the time. The gap the
+follower measured once a second, the reconnection at minute forty, the copy that was never
+answered for: they are in there with a timestamp each.
+
+```sh
+tail -f ~/.local/state/alavez/agent.log        # while it runs
+grep behind ~/.local/state/alavez/agent.log    # the morning after
+```
+
+It matters most where there is no terminal at all: started from the room's *Open in mpv*
+button the agent has `Terminal=false`, no tty and stderr going nowhere, so the file is the only
+account of the night that exists.
+
+Lines are written one at a time with `writeSync`, so a run that ends in a crash, a `SIGKILL` or
+a machine going to sleep still leaves its last line behind — a buffered stream loses exactly
+the part worth having. The file is rotated to `agent.log.1` at 4 MiB and never grows past two
+generations. It holds paths, room ids and error messages, which can include the invite link, so
+it is written `600` under a `700` directory like the config beside it; `--no-log` turns it off
+entirely, and `--log-file` sends it somewhere that gets collected.
 
 While it runs, in mpv: `Alt+a` brings a file, `Alt+s` shows the room, `Alt+←`/`Alt+→` shift
 your copy by 100 ms, `Alt+↑`/`Alt+↓` by a second, `Alt+0` forgets the shift. On standard input,

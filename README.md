@@ -73,6 +73,14 @@ On NixOS, as a service:
 }
 ```
 
+**When a night goes wrong.** The agent writes every run to
+`~/.local/state/alavez/agent.log` (`$XDG_STATE_HOME/alavez/agent.log`), whether or not
+`--verbose` was asked for: the gap it measured, what the clock was doing, every reconnection,
+rotated at 4 MiB. That is the file to read, or to attach to an issue — `--verbose` only adds
+the same lines to the terminal, which a room started from the *Open in mpv* button does not
+have. `--no-log` turns it off. The coordinator has no log of its own: it says what it is doing
+on standard error, which under the service above is `journalctl -u alavez`.
+
 **Read [`SECURITY.md`](SECURITY.md) before binding it to anything a stranger can reach.** A
 room token is the whole of membership: there are no accounts and nobody to ask.
 

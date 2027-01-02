@@ -33,6 +33,13 @@ wrong tool.
 - The **agent** reads the files you point it at, runs `ffmpeg` on them to extract audio
   fingerprints and a thumbnail, launches `mpv`, and stores its room tokens under
   `$XDG_CONFIG_HOME/alavez/` with mode `600`.
+- The agent also writes every run to `$XDG_STATE_HOME/alavez/agent.log`, mode `600` under a
+  `700` directory, rotated at 4 MiB and kept for one generation. It holds the paths of the
+  copies you brought, room and member ids, and error messages — which can include the invite
+  link, and a room link is the whole of membership. It is a file on your own machine and
+  nothing sends it anywhere; treat it as you would the config beside it, and before attaching
+  it to an issue read it, because the link in it may still open the room. `--no-log` turns it
+  off and `--log-file` moves it.
 
 ## Reporting a vulnerability
 

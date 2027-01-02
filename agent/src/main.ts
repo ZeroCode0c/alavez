@@ -21,7 +21,8 @@ import {
 } from './config.ts';
 import { resolveLang, setLang, t } from './i18n.ts';
 import { parseRoomLink } from './link.ts';
-import { makeLogger } from './log.ts';
+import { logLine, makeLogger, type Logger } from './log.ts';
+import { logPath, openLogFile, type LogFile } from './logfile.ts';
 import { startAtFolder, pickFiles, NO_DIALOG } from './media/pick.ts';
 import { MpvPlayer } from './mpv/player.ts';
 import { socketDirFor, spawnMpv, type MpvProcess } from './mpv/spawn.ts';
@@ -54,18 +55,59 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv = process.env)
         return 0;
     }
 
+    // Opened before anything else can go wrong, so that a run which falls over on its first
+    // step -- no mpv on the machine, a link that is not a room, a coordinator that is not
+    // there -- still leaves behind the reason it did.
+    const trail = args.withLog ? openTrail(args.logFile ?? logPath(env), err) : null;
+    if (trail) err(`${t('log.writingTo', { path: trail.path })}\n`);
+    const logger = makeLogger({
+        verbose: args.verbose,
+        file: trail ? (line: string) => trail.write(line) : null,
+    });
+    trail?.write(logLine('info', [`alavez-agent ${VERSION}, pid ${process.pid}, joining a room`]));
+
     try {
-        return await watch(args, env, err);
+        return await watch(args, env, err, logger, trail);
     } catch (error) {
-        err(`${t('cli.gaveUp', { message: (error as Error).message })}\n`);
+        const gaveUp = t('cli.gaveUp', { message: (error as Error).message });
+        err(`${gaveUp}\n`);
+        // The terminal only gets the stack when asked; the file always does, because the stack
+        // is the whole of what the morning after has to work with.
+        trail?.write(logLine('error', [gaveUp, error as Error]));
         if (args.verbose) err(`${(error as Error).stack ?? ''}\n`);
         return 1;
+    } finally {
+        trail?.close();
     }
 }
 
-async function watch(args: WatchArgs, env: NodeJS.ProcessEnv, err: (text: string) => void): Promise<number> {
+/**
+ * The log, or nothing and a word about why.
+ *
+ * A read-only home, a full disk or a `--log-file` pointing into a directory that is not one are
+ * all real, and none of them is a reason not to watch a film. It is said once, on the terminal,
+ * and the room carries on without a log.
+ */
+function openTrail(file: string, err: (text: string) => void): LogFile | null {
+    const complain = (why: unknown): void => {
+        err(`${t('log.cannotWrite', { path: file, why: (why as Error).message })}\n`);
+    };
+    try {
+        return openLogFile(file, { onTrouble: complain });
+    } catch (why) {
+        complain(why);
+        return null;
+    }
+}
+
+async function watch(
+    args: WatchArgs,
+    env: NodeJS.ProcessEnv,
+    err: (text: string) => void,
+    logger: Logger,
+    trail: LogFile | null,
+): Promise<number> {
     const link = parseRoomLink(args.link);
-    const logger = makeLogger(args.verbose);
     const config = await loadConfig(env).catch((): Config => ({}));
     const name = args.name?.trim() || config.name || suggestedName(env);
     if (args.name && args.name.trim() !== config.name) {
@@ -90,6 +132,10 @@ async function watch(args: WatchArgs, env: NodeJS.ProcessEnv, err: (text: string
 
     const notify = (text: string, durationMs = 3000): void => {
         err(`${text}\n`);
+        // Written down as well, and not as a debug line: these are the things the agent chose
+        // to interrupt somebody with -- reconnecting, the room gone, no first frame -- and they
+        // are the narrative anybody reading the file afterwards is looking for.
+        trail?.write(logLine('info', [text]));
         void player?.showText(text, durationMs);
     };
 
@@ -289,7 +335,9 @@ async function watch(args: WatchArgs, env: NodeJS.ProcessEnv, err: (text: string
     player?.dispose();
     stdin?.close();
     await mpv?.quit();
-    err(`${t(vanished ? 'agent.roomOver' : 'agent.left')}\n`);
+    const parting = t(vanished ? 'agent.roomOver' : 'agent.left');
+    err(`${parting}\n`);
+    trail?.write(logLine('info', [parting]));
     // A room that vanished under the agent is not a clean exit: whatever started this -- a
     // script, a desktop handover, a person -- is entitled to know the difference.
     return vanished ? 1 : 0;

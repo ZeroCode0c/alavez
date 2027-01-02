@@ -81,6 +81,13 @@ wrong row was a room that joined, declared itself healthy and died seconds later
 A table is a prediction about two engines that do not know each other. A measurement is an
 answer about *this* file.
 
+The same rule reaches further than the files. A copy that drifts does not drift *randomly*: a
+crystal is a few parts per million off and stays there, so the gap grows at a rate, and a rate
+can be measured. Correcting the position over and over is a program treating the symptom
+because it never looked at the cause; the agent reads the slope off its own gap and takes it
+out of the playback rate, after which there is nothing left to correct. Fewer corrections is
+not the goal. *No* corrections is, and the way there is a measurement.
+
 ## Nobody blocks anybody
 
 A playlist starts whether or not everyone has everything in it. A member who does not have

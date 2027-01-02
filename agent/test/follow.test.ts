@@ -7,7 +7,16 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CORRECTION, Follower, NO_CORRECTION, type FollowHost, type Scheduler } from '../src/follow.ts';
+import {
+    bendFor,
+    CORRECTION,
+    Follower,
+    NO_CORRECTION,
+    seekableFrom,
+    slopeOf,
+    type FollowHost,
+    type Scheduler,
+} from '../src/follow.ts';
 import {
     contentTicks,
     localTicks,
@@ -29,6 +38,7 @@ interface Harness {
         pauses: number;
     };
     tick(ms: number): void;
+    plays(ms: number, drift?: number): void;
     at(ms: number): void;
     readonly corrections: string[];
     readonly drifts: number[];
@@ -158,6 +168,25 @@ function harness(): Harness {
             clock += ms;
             runDue();
         },
+        /**
+         * Runs `ms` of the room's time with the player really playing.
+         *
+         * `drift` is what this machine's clock does: `-0.001` is a player whose second is a
+         * millisecond short, which is an ordinary crystal and is the whole subject of the trim.
+         * Positions are reported at the rate mpv reports them, because that is what decides how
+         * many measurements the follower gets.
+         */
+        plays(ms, drift = 0) {
+            const step = 250;
+            for (let done = 0; done < ms; done += step) {
+                const chunk = Math.min(step, ms - done);
+                clock += chunk;
+                const advanced = chunk * player.rate * (1 + drift);
+                player.position = localTicks(player.position + advanced * TICKS_PER_MS);
+                runDue();
+                follower.tick();
+            }
+        },
         at(ms) {
             clock = ms;
             runDue();
@@ -166,6 +195,16 @@ function harness(): Harness {
 }
 
 const settle = (): Promise<void> => new Promise(resolve => setImmediate(resolve));
+
+/**
+ * Measures the gap as many times as the follower insists on before it will act.
+ *
+ * The clock is not moved between them: the gap is whatever the test set up, measured again,
+ * which is exactly the agreement the follower is asking for.
+ */
+const measure = (h: Harness): void => {
+    for (let i = 0; i < CORRECTION.agreeing; i++) h.follower.tick();
+};
 
 test('Play starts at the moment the room announced, not when it arrived', async () => {
     const h = harness();
@@ -297,7 +336,7 @@ test('being behind is measured and reported, and nobody is held up for it', () =
     h.player.position = localTicks(10 * 1000 * TICKS_PER_MS);
     h.tick(1000);
     h.follower.tick();
-    assert.equal(h.drifts.length, 1);
+    assert.equal(h.drifts.length, 1, 'measured on every tick, whatever is done about it');
     assert.ok(h.drifts[0] !== undefined && h.drifts[0] > 900, `drift was ${h.drifts[0]}`);
     assert.equal(h.player.pauses, 0, 'nobody was paused for it');
 });
@@ -312,17 +351,140 @@ test('a small gap is closed by nudging the speed, and the nudge ends on its own'
     });
     h.player.playing = true;
     h.tick(2000); // let the correction window open
-    // 200 ms behind: within speed range.
+    // 200 ms behind: small enough for the rate to absorb.
     h.player.position = localTicks((12_000 - 200) * TICKS_PER_MS);
-    h.follower.tick();
+    measure(h);
     assert.ok(h.corrections.some(c => c.startsWith('speed')), h.corrections.join(','));
-    assert.ok(h.player.rate > 1, `rate was ${h.player.rate}`);
-    h.tick(CORRECTION.speedDurationMs + 10);
+    // Small enough that the gentlest bend there is closes it well inside the nudge's span.
+    assert.ok(
+        Math.abs(h.player.rate - (1 + CORRECTION.gentleNudge)) < 1e-9,
+        `the rate was bent harder than such a small gap asks for: ${h.player.rate}`
+    );
+    // As long as it takes at that rate, and not a fixed second: 200 ms of gap at five per cent.
+    const duration = 200 / CORRECTION.gentleNudge;
+    h.tick(duration - 10);
+    assert.ok(h.player.rate > 1, 'it is still catching up');
+    h.tick(20);
     assert.equal(h.player.rate, 1, 'and it goes back to the pace the map asks for');
     assert.ok(h.corrections.includes(NO_CORRECTION));
 });
 
-test('a gap too big for speed is closed by seeking, at the tolerance the room set', () => {
+test('the further out the player is, the firmer the correction, up to a seek', () => {
+    // One division and two bounds: read the shape off the function the follower uses.
+    assert.equal(bendFor(50), CORRECTION.gentleNudge, 'a tiny gap gets the gentlest bend there is');
+    assert.equal(bendFor(1000), 0.1, 'halfway across the span, halfway firm');
+    assert.equal(bendFor(-1000), -0.1, 'and the other way round for being ahead');
+    assert.equal(bendFor(9999), CORRECTION.firmNudge, 'and never firmer than a person would hear');
+    // Which is exactly where seeking takes over, so the cap is never reached in anger.
+    assert.equal(seekableFrom(), CORRECTION.firmNudge * CORRECTION.nudgeMs);
+    for (const gap of [200, 600, 1400, seekableFrom() - 1]) {
+        const took = Math.abs(gap / bendFor(gap));
+        assert.ok(took <= CORRECTION.nudgeMs + 1e-9, `${gap} ms of gap would take ${took} ms`);
+    }
+});
+
+test('nothing is done about a gap that has only been measured once', () => {
+    const h = harness();
+    void h.follower.apply({
+        Command: 'Sync',
+        Entry: 'e1',
+        Position: contentTicks(10_000 * TICKS_PER_MS),
+        At: 6000,
+    });
+    h.player.playing = true;
+    h.tick(2000);
+    // One wild reading, of the kind a stalled frame or a freshly re-measured clock produces.
+    h.player.position = localTicks((12_000 - 900) * TICKS_PER_MS);
+    h.follower.tick();
+    assert.equal(h.player.rate, 1, 'the rate was bent on the strength of one measurement');
+    assert.equal(h.player.seeks.length, 0, 'and a film was seeked for one measurement');
+    // Back where it belongs on the next two, and the median never believed the outlier.
+    h.player.position = localTicks(12_000 * TICKS_PER_MS);
+    h.follower.tick();
+    h.follower.tick();
+    assert.equal(h.player.rate, 1);
+    assert.equal(h.player.seeks.length, 0);
+    assert.deepEqual(h.corrections, [], 'nothing was even considered');
+});
+
+test('a gap the room has allowed is left alone, however jittery the measurement', () => {
+    const h = harness();
+    // What a member on a phone's hotspot is given: half a second of room.
+    h.tolerance = 500;
+    void h.follower.apply({
+        Command: 'Sync',
+        Entry: 'e1',
+        Position: contentTicks(10_000 * TICKS_PER_MS),
+        At: 6000,
+    });
+    h.player.playing = true;
+    h.tick(2000);
+    // 200 ms behind: over the old hard floor of 60, well inside what this room allows.
+    h.player.position = localTicks((12_000 - 200) * TICKS_PER_MS);
+    measure(h);
+    assert.deepEqual(h.corrections, [], 'the room said this much was fine and it was corrected anyway');
+    assert.equal(h.player.rate, 1);
+});
+
+test('one correction at a time, and a quiet moment after it ends', () => {
+    const h = harness();
+    void h.follower.apply({
+        Command: 'Sync',
+        Entry: 'e1',
+        Position: contentTicks(10_000 * TICKS_PER_MS),
+        At: 6000,
+    });
+    h.player.playing = true;
+    h.tick(2000);
+    // A second behind: six and a half seconds of nudging at fifteen per cent.
+    h.player.position = localTicks((12_000 - 1000) * TICKS_PER_MS);
+    measure(h);
+    const started = h.corrections.length;
+    assert.equal(started, 1, h.corrections.join(','));
+
+    // A Sync lands in the middle of it, saying what the reference was already saying. It used
+    // to turn correction back on under the nudge, and a second nudge would then start with the
+    // first one's timer still due to put the rate back under it.
+    h.tick(500);
+    h.player.position = localTicks((12_500 - 1000) * TICKS_PER_MS); // still a second behind
+    void h.follower.apply({
+        Command: 'Sync',
+        Entry: 'e1',
+        Position: contentTicks(12_500 * TICKS_PER_MS),
+        At: 8500, // room time for local 3 500
+    });
+    measure(h);
+    assert.equal(h.corrections.length, started, 'a second correction started under the first');
+    assert.ok(h.player.rate > 1, 'and the rate was put back in the middle of the nudge');
+});
+
+test('a nudge is called off when the gap turns into one no nudge could close', () => {
+    const h = harness();
+    void h.follower.apply({
+        Command: 'Sync',
+        Entry: 'e1',
+        Position: contentTicks(10_000 * TICKS_PER_MS),
+        At: 6000,
+    });
+    h.player.playing = true;
+    h.tick(2000);
+    h.player.position = localTicks((12_000 - 1000) * TICKS_PER_MS);
+    measure(h);
+    assert.ok(h.player.rate > 1, 'a nudge is running');
+
+    // And now the room says the film is five seconds further on than the nudge was betting.
+    void h.follower.apply({
+        Command: 'Sync',
+        Entry: 'e1',
+        Position: contentTicks(17_000 * TICKS_PER_MS),
+        At: 7000,
+    });
+    measure(h);
+    assert.equal(h.player.rate, 1, 'the rate was left bent while the room waited');
+    assert.equal(h.player.seeks.length, 1, 'and the jump was waited out instead of acted on');
+});
+
+test('a gap past what the rate can absorb is closed by seeking', () => {
     const h = harness();
     h.tolerance = 2500; // the room says this member may drift two and a half seconds
     void h.follower.apply({
@@ -333,12 +495,14 @@ test('a gap too big for speed is closed by seeking, at the tolerance the room se
     });
     h.player.playing = true;
     h.tick(2000);
-    // Four seconds behind: past the speed range, and past the room's tolerance.
+    // Four seconds behind: past the room's tolerance, and past anything a nudge can reach.
+    assert.ok(4000 > seekableFrom(), 'the test needs a gap no nudge could close');
     h.player.position = localTicks((12_000 - 4000) * TICKS_PER_MS);
     const before = h.player.seeks.length;
-    h.follower.tick();
+    measure(h);
     assert.ok(h.corrections.includes('seek'), h.corrections.join(','));
     assert.equal(h.player.seeks.length, before + 1);
+    assert.equal(h.player.rate, 1, 'and the rate was left out of it');
 });
 
 test('a gap inside the room’s tolerance is left alone', () => {
@@ -354,9 +518,116 @@ test('a gap inside the room’s tolerance is left alone', () => {
     h.tick(2000);
     h.player.position = localTicks((12_000 - 5000) * TICKS_PER_MS);
     const before = h.player.seeks.length;
-    h.follower.tick();
+    measure(h);
     assert.equal(h.player.seeks.length, before, 'no seek');
-    assert.equal(h.player.rate, 1, 'and no nudge: five seconds is past the speed range');
+    assert.equal(h.player.rate, 1, 'and no nudge: the room said eight seconds was fine');
+});
+
+/** A room that is playing, with this member following and its player where the room says. */
+function following(tolerance = 150): Harness {
+    const h = harness();
+    h.tolerance = tolerance;
+    void h.follower.apply({
+        Command: 'Sync',
+        Entry: 'e1',
+        Position: contentTicks(0),
+        At: 6000, // room time, which is local 1 000: now
+    });
+    h.player.playing = true;
+    h.player.position = localTicks(0);
+    return h;
+}
+
+test('a slope is read off a trail, and a flat one says nothing', () => {
+    assert.equal(slopeOf([]), 0);
+    assert.equal(slopeOf([{ at: 0, gapMs: 5 }]), 0, 'one point is not a line');
+    assert.equal(slopeOf([{ at: 0, gapMs: 0 }, { at: 1000, gapMs: 1 }]), 0.001);
+    assert.equal(
+        slopeOf([
+            { at: 0, gapMs: 100 },
+            { at: 1000, gapMs: 100 },
+            { at: 2000, gapMs: 100 },
+        ]),
+        0,
+        'a gap that is merely constant is not drift'
+    );
+});
+
+test('a clock that runs slow is measured and taken out of the rate, and then nothing happens', () => {
+    const h = following();
+    // A player whose second is a millisecond short: sixty milliseconds of gap a minute, which
+    // is an ordinary crystal and exactly what no amount of filtering can fix.
+    const drift = -0.001;
+
+    // Before the trim, this is a tug every couple of minutes, for ever.
+    h.plays(CORRECTION.trimWindowMs + 2 * CORRECTION.trimSampleMs, drift);
+    assert.ok(h.corrections.length > 0, 'the gap should have walked out to the tolerance');
+    assert.ok(Math.abs(h.follower.trimFraction) > 0, 'and the slope should have been read off it');
+    assert.ok(
+        Math.abs(h.follower.trimFraction - 0.001) < 2e-4,
+        `the trim came out at ${h.follower.trimFraction}, and the clock is 0.001 out`
+    );
+
+    // And now the gap stops growing, so there is nothing left to correct.
+    const quiet = h.corrections.length;
+    h.plays(15 * 60_000, drift);
+    assert.equal(
+        h.corrections.length,
+        quiet,
+        `a quarter of an hour of playing asked for ${h.corrections.length - quiet} corrections`
+    );
+    const behind = h.drifts[h.drifts.length - 1] ?? 0;
+    assert.ok(Math.abs(behind) < CORRECTION.floorMs, `and it sat ${Math.round(behind)} ms out`);
+});
+
+test('a clock that runs fast is trimmed the other way', () => {
+    const h = following();
+    h.plays(CORRECTION.trimWindowMs + 2 * CORRECTION.trimSampleMs, 0.001);
+    assert.ok(
+        Math.abs(h.follower.trimFraction + 0.001) < 2e-4,
+        `the trim came out at ${h.follower.trimFraction}`
+    );
+});
+
+test('a clock that is merely steady is left alone', () => {
+    const h = following();
+    h.plays(2 * CORRECTION.trimWindowMs, 0);
+    assert.equal(h.follower.trimFraction, 0, 'a rate trimmed by noise is worse than one left alone');
+    assert.deepEqual(h.corrections, [], 'and a steady room needs no corrections at all');
+});
+
+test('a drift too small to measure is not believed', () => {
+    const h = following();
+    // Two milliseconds a minute: under what three minutes of measurement can tell from zero.
+    h.plays(2 * CORRECTION.trimWindowMs, -2 / 60_000);
+    assert.equal(h.follower.trimFraction, 0, `the trim went to ${h.follower.trimFraction}`);
+});
+
+test('the trim is never more than the bound, whatever the slope says', () => {
+    const h = following();
+    // A machine whose clock is one per cent out is not drifting, it is broken, and the position
+    // loop is the thing that should answer it.
+    h.plays(4 * CORRECTION.trimWindowMs, -0.01);
+    assert.ok(
+        Math.abs(h.follower.trimFraction) <= CORRECTION.maxTrim + 1e-12,
+        `the trim went to ${h.follower.trimFraction}`
+    );
+});
+
+test('a copy measured again is a trim learned again', () => {
+    const h = following();
+    h.plays(CORRECTION.trimWindowMs + 2 * CORRECTION.trimSampleMs, -0.001);
+    assert.ok(Math.abs(h.follower.trimFraction) > 0, 'something was learned');
+
+    // The coordinator has correlated the audio again and says the copy runs at another rate.
+    // Part of what the trim had learned was a correction to the scale that just moved.
+    h.map = { Scale: 25 / 23.976, Offset: contentTicks(0) };
+    h.follower.mappingChanged('e1');
+    assert.equal(h.follower.trimFraction, 0, 'it was carried over onto a number that had changed');
+    assert.ok(
+        Math.abs(h.player.rate - 23.976 / 25) < 1e-9,
+        `and the rate is the map's own: ${h.player.rate}`
+    );
 });
 
 test('the member whose clock the room follows does not correct itself', () => {
@@ -375,6 +646,27 @@ test('the member whose clock the room follows does not correct itself', () => {
     assert.deepEqual(h.drifts, [0], 'it is the reference; there is nothing to be behind');
     assert.equal(h.player.seeks.length, 0);
     assert.equal(h.player.rate, 1);
+});
+
+test('a nudge does not outlive being handed the room’s clock', () => {
+    const h = harness();
+    void h.follower.apply({
+        Command: 'Sync',
+        Entry: 'e1',
+        Position: contentTicks(10_000 * TICKS_PER_MS),
+        At: 6000,
+    });
+    h.player.playing = true;
+    h.tick(2000);
+    h.player.position = localTicks((12_000 - 500) * TICKS_PER_MS);
+    measure(h);
+    assert.ok(h.player.rate > 1, 'a nudge is running');
+
+    // The election moves: from here on everybody else follows this player, and a player still
+    // running fifteen per cent fast would take the whole room with it.
+    h.leader = true;
+    h.follower.tick();
+    assert.equal(h.player.rate, 1, 'the room was dragged along by a correction it had inherited');
 });
 
 test('a buffering player is not corrected, because the gap is not its position', () => {

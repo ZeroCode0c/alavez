@@ -85,6 +85,13 @@ cada fila equivocada era una sala que se unía, se declaraba sana y moría a los
 Una tabla es una predicción sobre dos motores que no se conocen. Una medición es una
 respuesta sobre *este* archivo.
 
+La regla llega más lejos que los archivos. Una copia que se desfasa no se desfasa *al azar*:
+un cristal está a unas partes por millón y ahí se queda, así que el hueco crece a un ritmo, y
+un ritmo se puede medir. Corregir la posición una y otra vez es un programa tratando el
+síntoma porque nunca miró la causa; el agente lee la pendiente de su propio hueco y se la
+quita a la velocidad de reproducción, y después no queda nada que corregir. Menos
+correcciones no es la meta. *Ninguna* lo es, y el camino es una medición.
+
 ## Nadie bloquea a nadie
 
 Una playlist empieza tengan o no todos todo lo que hay en ella. Quien no tenga la entrada

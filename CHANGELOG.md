@@ -8,6 +8,22 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **The drift is measured once and taken out of the rate, instead of corrected for ever.** Two
+  copies aligned to the millisecond still come apart: a sound card's clock is a crystal and runs
+  tens to hundreds of parts per million off anybody else's, the scale the correlator measured has
+  a residual of its own, and the room's clock is somebody else's player. None of that is noise --
+  it is a gap that grows *linearly*, and correcting a position does nothing whatever about a
+  rate. Left alone it walks out to the tolerance, gets nudged back, and starts walking again: a
+  tug every few minutes for the length of a film, and the one complaint that no amount of
+  filtering, deadbanding or smoothing can touch, because nothing in the old loop was looking at
+  the cause. The agent now writes its gap down once a second, reads the slope off three minutes
+  of it, and folds that into the playback rate. Measured against a simulated clock a tenth of a
+  per cent slow: the trim lands within one per cent of the truth after one window, and twenty
+  minutes of playing then asks for **one** correction -- 1.05x for three seconds -- where the
+  same twenty minutes used to ask for about twenty. `SourceMap.Scale` is the difference between
+  two *copies*, measured from their audio by the coordinator; this is the difference between two
+  *clocks*, measured from the gap by the agent. Neither is guessed; the second is simply not
+  visible in a file.
 - **The whole thing, against the real coordinator.** `agent/test/real-coordinator.test.ts`
   starts the Rust binary, asks it for a room over HTTP exactly as the page's button does,
   joins with two agents holding two genuinely different rips, and checks that both players
@@ -43,6 +59,28 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **The room's tolerance is the only number that says how far is too far.** `follow.ts` has
+  always opened by saying exactly that -- *"how far is too far is the room's number, and the
+  constants below only say how the correction is made"* -- and was only half doing it: the seek
+  threshold was the room's number, but the speed nudge had a hard floor of sixty milliseconds
+  underneath it. So a member the room had explicitly allowed half a second of drift, because the
+  room could see its line was unsteady, was still being bent back from sixty. `score.rs` says
+  why that is wrong in the same breath as it computes the allowance: *"correcting somebody by
+  less than their own measurement error only makes the picture stutter"*. On a line where the
+  measurement error is tens of milliseconds the floor is crossed by noise alone, and since one
+  correction is allowed every settling period, the noise came out as a tug on a timer. The floor
+  now applies only before the first snapshot has said anything.
+- **A correction is decided from the median of the last few measurements, not from the latest.**
+  One reading is what a stalled frame, a late snapshot or a freshly re-measured clock looks like,
+  and believing one used to be enough to seek a film.
+- **The further out of step you are, the firmer the correction, up to a seek.** It was the other
+  way round -- whatever rate it takes, for one second -- which closed a three-second gap by
+  playing at four times speed. A person watching a film notices that and does not notice 1.05x at
+  all. So a nudge now aims to take about ten seconds and the *bend* is whatever that needs, from
+  five per cent at the near edge to twenty at the far one; past what twenty per cent can reach in
+  ten seconds, a seek is the kinder of the two and takes over. One division and two bounds, and
+  the crossover falls out of them rather than being declared separately, so there can be no gap
+  that is too big to nudge and too small to seek.
 - **The agent's estimate of the room's clock is walked in, never handed over in one piece.** The
   estimate itself is a step function: it changes when a measurement with a shorter round trip
   arrives or when the one in use ages out of the window, and on an asymmetric line two estimates
@@ -62,6 +100,11 @@ All notable changes to this project are documented here. The format follows
   consistent to the millisecond while the offsets they imply are tens of milliseconds apart. It is
   the offset the room's timeline is built on. Reporting only the round trips told the room such a
   member was steady while its clock was the thing moving.
+- **`--verbose` writes the gap down, once a second.** The measured gap was handed to a callback
+  that did nothing with it, so the one number every question about a room that tugs begins with
+  was the one number the log did not have. It now goes out beside what the room allows, the round
+  trip, the jitter and the offset -- a gap that tracks the offset being walked in is a different
+  complaint from a gap that tracks the film.
 - **A row is moved by picking it up.** The playlist said *drag to reorder* and could not be
   dragged: what it had was two arrows per row, each able to say only "one place up", so
   sending the last film of an evening to the top was as many presses as there were rows. Now
@@ -104,6 +147,11 @@ All notable changes to this project are documented here. The format follows
   ahead to place anchors nothing rather than anchoring something wrong. Caught over a real
   socket, because the bug was in the wiring and not in the room: `core` was tested, correct, and
   was never handed the field.
+- **A speed nudge no longer stops in the middle of itself.** `Sync` turned correction back on
+  without looking at whether a nudge was running, and a new correction timer was scheduled
+  without cancelling the one still pending, so two nudges could overlap and the first one's
+  timer would put the rate back under the second. It needed a `Sync` to arrive while a nudge was
+  in flight, which is precisely what the bug above was producing once a second.
 - **A path no longer reads with its first slash at the end.** Long paths are cut at the
   front, because the end of a path is the part that says which film it is -- and the
   right-to-left direction that buys that was reordering the leading `/` to the far end, so

@@ -53,6 +53,16 @@ export const HEARTBEAT_MS = 1000;
 
 /** How often steadiness is reported. */
 export const METRICS_MS = 5000;
+
+/**
+ * How often the measured gap is written to the log, with `--verbose`.
+ *
+ * It is measured four times a second, which is far too often to write down, and it is also the
+ * number every question about a room that tugs begins with. Once a second, with what the room
+ * allows and what the clock is doing beside it: a gap that tracks the offset being walked in is
+ * a different complaint from a gap that tracks the film.
+ */
+export const BEHIND_LOG_MS = 1000;
 /**
  * How long before the same entry is sampled again.
  *
@@ -160,6 +170,8 @@ export class Agent {
     private readonly manualOffsets = new Map<EntryId, ContentTicks>();
     private bufferingAt: number[] = [];
 
+    private lastBehindLog = -Infinity;
+
     private timers: NodeJS.Timeout[] = [];
     private timeTimer: NodeJS.Timeout | null = null;
     private loadingEntry: EntryId | null = null;
@@ -181,7 +193,7 @@ export class Agent {
             onStopped: () => {
                 void this.deps.player?.unload();
             },
-            onBehind: () => {},
+            onBehind: ms => this.noteBehind(ms),
             onCorrection: what => this.deps.logger.debug('correction', what),
         };
         this.follower = new Follower({
@@ -515,6 +527,22 @@ export class Agent {
             player.on('pause', () => this.reportReadyHere(false));
             player.onUserAction(action => this.forward(action));
         }
+    }
+
+    /** The gap, rate limited to {@link BEHIND_LOG_MS}, for somebody reading the log. */
+    private noteBehind(ms: number): void {
+        const now = this.now();
+        if (now - this.lastBehindLog < BEHIND_LOG_MS) return;
+        this.lastBehindLog = now;
+        const tolerance = Math.round(this.myInfo()?.ToleranceMs ?? 0);
+        const pending = Math.round(this.clock.pendingOffsetMs);
+        const trim = Math.round(this.follower.trimFraction * 1e6);
+        this.deps.logger.debug(
+            `behind ${Math.round(ms)} ms of ${tolerance} allowed;` +
+                ` rtt ${Math.round(this.clock.rttMs)} ms, jitter ${Math.round(this.clock.jitterMs)} ms,` +
+                ` offset ${Math.round(this.clock.offsetMs)} ms${pending === 0 ? '' : ` (${pending} to go)`};` +
+                ` trim ${trim > 0 ? '+' : ''}${trim} ppm`
+        );
     }
 
     private askTheTime(): void {

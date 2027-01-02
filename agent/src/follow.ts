@@ -13,6 +13,43 @@
  * what was asked. How far is too far is the room's number — `MemberInfo.ToleranceMs` — and the
  * constants below only say *how* the correction is made, by nudging the speed when the gap is
  * small enough to be absorbed and by seeking when it is not.
+ *
+ * That sentence used to be half true. The seek threshold was the room's number, but the nudge
+ * had a hard floor of sixty milliseconds under it, so a member the room had explicitly allowed
+ * half a second of drift was still being bent back from sixty. On a line where the measurement
+ * error alone is tens of milliseconds — a phone's hotspot — the floor is crossed by *noise*,
+ * and because one correction is allowed every {@link CORRECTION.settleMs}, the noise comes out
+ * as a tug on a timer. The room's number is now the only threshold there is.
+ *
+ * Two more things follow from the same idea, that a correction should never be louder than the
+ * thing it is correcting:
+ *
+ * - **Nothing is done about a gap that has been seen once.** The median of the last few
+ *   measurements is what a correction is decided from. A single reading is what a stalled
+ *   frame, a late snapshot or a freshly re-measured clock looks like, and believing one costs
+ *   a seek in the middle of a film.
+ * - **A nudge closes the gap in about {@link CORRECTION.nudgeMs}, as gently as that needs.** The
+ *   old shape was the other way round — whatever rate it takes, for one second — which closed a
+ *   three-second gap by playing at four times speed. That is not a correction, it is a lurch. So
+ *   the bend grows with the gap and the time it takes stays roughly the same, which is the
+ *   sentence the other way round: *the further out you are, the more abrupt this may be.*
+ *
+ * And above all of it, the thing that makes the rest rarely run at all:
+ *
+ * **The drift is not corrected over and over, it is measured and taken out of the rate.** Two
+ * copies of a film, aligned to the millisecond, still come apart: a sound card's clock is a
+ * crystal and runs tens to hundreds of parts per million off anybody else's, the scale the
+ * correlator measured has a residual error of its own, and the room's clock is somebody else's
+ * player. None of that is noise — it is a gap that grows *linearly*, and correcting a position
+ * does nothing about a rate. Left alone it walks out to the room's tolerance, gets nudged back,
+ * and starts walking again: a tug every few minutes, for ever, and the only one of these
+ * complaints that no amount of filtering can touch. So the slope of the gap over a clean stretch
+ * is read off and folded into the playback rate, where it cancels the cause. In the steady state
+ * corrections do not get smaller, they stop.
+ *
+ * `SourceMap.Scale` is the difference between two *copies*, measured from their audio by the
+ * coordinator. The trim is the difference between two *clocks*, measured from the gap by the
+ * agent. Neither is guessed; the second one is simply not visible in a file.
  */
 import type { Command, EntryId } from './proto.ts';
 import {
@@ -30,17 +67,125 @@ import {
 
 /** How the gap is closed. Milliseconds of content time. */
 export const CORRECTION = {
-    /** Below this, the gap is not worth touching. */
-    minSpeedMs: 60,
-    /** Above this, speed cannot close it in a reasonable time and a seek is the only way. */
-    maxSpeedMs: 3000,
-    /** How long a speed nudge lasts. */
-    speedDurationMs: 1000,
+    /**
+     * The least gap worth touching, for a room that has not said what it allows.
+     *
+     * A floor under the room's `ToleranceMs`, not a threshold of its own: it applies for the
+     * moment before the first snapshot lands, and never once the room has spoken.
+     */
+    floorMs: 60,
+    /**
+     * How long a nudge aims to take.
+     *
+     * The bend is then whatever closes the gap in about this long, which is how *the further out
+     * you are, the firmer the correction* falls out of one division instead of a table.
+     */
+    nudgeMs: 10_000,
+    /**
+     * The gentlest bend worth making, at the near edge of the range.
+     *
+     * A smaller one would take longer than {@link CORRECTION.nudgeMs} and buy nothing: five per
+     * cent is already under what a person can hear with the pitch corrected.
+     */
+    gentleNudge: 0.05,
+    /**
+     * The firmest, at the far edge.
+     *
+     * With {@link CORRECTION.nudgeMs} this is also how big a gap speed can absorb at all — two
+     * seconds — and therefore where seeking takes over. One number decides both, so the two
+     * cannot drift apart into a gap too big to nudge and too small to seek.
+     */
+    firmNudge: 0.2,
     /** A seek is never used for less than this, whatever the room's tolerance says. */
     minSeekMs: 400,
-    /** The slowest the player is ever asked to go while catching up. */
-    minRate: 0.2,
+    /** How long the player is left alone after a correction, before the next is considered. */
+    settleMs: 1500,
+    /** How many measurements of the gap must agree before anything is done about it. */
+    agreeing: 3,
+    /** How many are kept; the median of them is what a correction is decided from. */
+    tracked: 5,
+    /**
+     * How long a stretch with nobody touching the player must be before its slope is believed.
+     *
+     * Three minutes of the gap written down once a second. The drift being looked for is a few
+     * tens of milliseconds a minute, which over a shorter stretch is indistinguishable from the
+     * measurement wobbling: see {@link CORRECTION.trimFloorMsPerMin}.
+     */
+    trimWindowMs: 180_000,
+    /** How often the gap is written down for the slope. */
+    trimSampleMs: 1000,
+    /**
+     * The least drift, in milliseconds a minute, that is taken for real.
+     *
+     * Under this the slope is within what three minutes of measurement can tell apart from zero,
+     * and a rate trimmed by noise is worse than a rate left alone.
+     */
+    trimFloorMsPerMin: 5,
+    /**
+     * The most the rate is ever trimmed, as a fraction.
+     *
+     * Ten times any crystal's error and five times any residual in a measured scale, and still a
+     * fifth of the gentlest nudge: if the gap needs more than this, it is not drift and the
+     * position loop is the thing that should answer it.
+     */
+    maxTrim: 0.002,
 } as const;
+
+/**
+ * The gap at which the rate gives up and a seek takes over: more than one nudge can absorb.
+ *
+ * Derived, never declared. The rate is bent by at most {@link CORRECTION.maxNudge} for at most
+ * {@link CORRECTION.maxNudgeMs}, so anything past their product cannot be closed by speed
+ * however long it is given, and pretending otherwise is what made a three-second gap come out
+ * as four times speed.
+ */
+export function seekableFrom(): number {
+    return Math.max(CORRECTION.minSeekMs, CORRECTION.firmNudge * CORRECTION.nudgeMs);
+}
+
+/**
+ * The bend that closes `gapMs` in about {@link CORRECTION.nudgeMs}, within what is bearable.
+ *
+ * One division and two bounds. The gentle end is there because a correction nobody can hear is
+ * still a correction and may as well finish; the firm end is where a seek becomes the kinder of
+ * the two, and past it {@link seekableFrom} sends the gap there instead.
+ */
+export function bendFor(gapMs: number): number {
+    const wanted = Math.abs(gapMs) / CORRECTION.nudgeMs;
+    const size = Math.min(CORRECTION.firmNudge, Math.max(CORRECTION.gentleNudge, wanted));
+    return gapMs < 0 ? -size : size;
+}
+
+/** The slope of a gap over time, in milliseconds of gap per millisecond of clock. */
+export function slopeOf(points: readonly TrailPoint[]): number {
+    const n = points.length;
+    if (n < 2) return 0;
+    const meanAt = points.reduce((sum, p) => sum + p.at, 0) / n;
+    const meanGap = points.reduce((sum, p) => sum + p.gapMs, 0) / n;
+    let across = 0;
+    let along = 0;
+    for (const point of points) {
+        const from = point.at - meanAt;
+        across += from * (point.gapMs - meanGap);
+        along += from * from;
+    }
+    return along === 0 ? 0 : across / along;
+}
+
+/** One written-down gap, with the moment it was measured. */
+export interface TrailPoint {
+    readonly at: number;
+    readonly gapMs: number;
+}
+
+/** The middle value, which is the one a single bad measurement cannot move. */
+function median(values: readonly number[]): number {
+    if (values.length === 0) return 0;
+    const sorted = [...values].sort((a, b) => a - b);
+    const middle = sorted.length >> 1;
+    if (sorted.length % 2 === 1) return sorted[middle] ?? 0;
+    return ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
+}
 
 export interface Scheduler {
     setTimeout(fn: () => void, ms: number): unknown;
@@ -118,6 +263,18 @@ export class Follower {
     private lastCorrectionAt = -Infinity;
     private rate = 1;
     private drift: number | null = null;
+    /** The last few measured gaps, newest last. Cleared whenever the player is moved. */
+    private readonly gaps: number[] = [];
+    /** The gap written down once a second, as though nobody had touched the player. */
+    private trail: TrailPoint[] = [];
+    /** Content the follower has deliberately added since the trail began, in milliseconds. */
+    private credited = 0;
+    /** The nudge in flight, for crediting it as it goes. */
+    private nudgeFrom: { at: number; bend: number } | null = null;
+    /** What this copy's clock does against the room's, as a factor on the rate. */
+    private trim = 1;
+    /** The base rate the trim was learned against: a new measurement of the copy invalidates it. */
+    private knownBase = 1;
 
     private readonly player: FollowPlayer;
     private readonly host: FollowHost;
@@ -158,6 +315,9 @@ export class Follower {
      * The wire's `DriftMs` is the other sign — positive there means ahead — so it is negated
      * at the boundary and nowhere else. The name carries the sign on purpose: this is the
      * number corrections are decided from, and getting it backwards would chase drift.
+     *
+     * The median of the last few measurements, for the same reason corrections are: a number
+     * that jumps about tells the person watching nothing except that it jumps about.
      */
     get behindMs(): number | null {
         return this.drift;
@@ -165,6 +325,16 @@ export class Follower {
 
     get playbackRate(): number {
         return this.rate;
+    }
+
+    /**
+     * The standing trim on the rate, as a fraction: `0.0004` is four parts in ten thousand fast.
+     *
+     * Not a correction and not reported as one. It is this machine's clock against the room's,
+     * and the reason a steady room stops needing corrections at all.
+     */
+    get trimFraction(): number {
+        return this.trim - 1;
     }
 
     /** Where the player is, on the content timeline. */
@@ -193,7 +363,14 @@ export class Follower {
                     at: command.At,
                     running: true,
                 };
-                this.correcting = true;
+                // And not a correction, which is why a nudge already in flight is left alone.
+                // Turning correction back on under one used to let a second nudge start while
+                // the first was still running, and the first one's timer would then put the
+                // rate back in the middle of it.
+                if (!this.nudging) this.correcting = true;
+                // The room re-anchored its own clock: the stretch being measured for drift is
+                // about a line that has just moved under it, and a step is not a slope.
+                this.restartTrail();
                 return;
             case 'Play':
                 this.clearScheduled();
@@ -247,8 +424,12 @@ export class Follower {
         if (this.host.isBuffering() || this.player.isBuffering()) return;
 
         if (this.host.isLeader()) {
-            // The room follows this member's clock; there is nothing to be behind.
+            // The room follows this member's clock; there is nothing to be behind. And nothing
+            // to correct either: a nudge that outlives being handed the room's clock does not
+            // catch this player up, it drags everybody else along with it.
+            if (this.nudging) this.callOff(reference.entry);
             this.drift = 0;
+            this.restart();
             this.host.onBehind(0);
             return;
         }
@@ -257,46 +438,187 @@ export class Follower {
         const target = this.referencePosition(now);
         if (target === null) return;
         const here = this.contentPosition(reference.entry);
-        const gapMs = (target - here) / TICKS_PER_MS;
+        this.gaps.push((target - here) / TICKS_PER_MS);
+        if (this.gaps.length > CORRECTION.tracked) this.gaps.shift();
+
+        const gapMs = median(this.gaps);
         this.drift = gapMs;
         this.host.onBehind(gapMs);
 
-        if (now - this.lastCorrectionAt < CORRECTION.maxSpeedMs / 2) return;
-        this.lastCorrectionAt = now;
-        if (!this.correcting || !this.player.isPlaying()) return;
-
-        const gap = Math.abs(gapMs);
-        const seekThreshold = Math.max(CORRECTION.minSeekMs, this.host.toleranceMs());
-
-        if (gap >= CORRECTION.minSpeedMs && gap < CORRECTION.maxSpeedMs) {
-            let duration = CORRECTION.speedDurationMs;
-            if (gapMs <= -duration * CORRECTION.minRate) duration = gap / (1 - CORRECTION.minRate);
-            const factor = 1 + gapMs / duration;
-            this.setRate(reference.entry, factor);
-            this.nudging = true;
-            this.correcting = false;
-            this.host.onCorrection(`speed x${factor.toFixed(2)}`);
-            this.correctionTimer = this.scheduler.setTimeout(() => {
-                this.correctionTimer = null;
-                this.nudging = false;
-                this.resetRate(reference.entry);
-                this.correcting = true;
-                this.host.onCorrection(NO_CORRECTION);
-            }, duration);
-        } else if (gap >= seekThreshold) {
-            void this.seekContent(reference.entry, target);
-            this.correcting = false;
-            this.host.onCorrection('seek');
-            this.correctionTimer = this.scheduler.setTimeout(() => {
-                this.correctionTimer = null;
-                this.correcting = true;
-                this.host.onCorrection(NO_CORRECTION);
-            }, CORRECTION.maxSpeedMs / 2);
+        // Written down once a second while nobody is touching the player, with whatever a nudge
+        // has moved it by added back on: what the gap would be if nobody ever had.
+        //
+        // The credit runs whether or not a point is written, which is what lets the stretches
+        // either side of a nudge sit on one line. The points themselves stop for the nudge,
+        // because the median above lags the player by half a second and the credit does not, and
+        // the two disagree by exactly the bend while one is in flight.
+        this.credit(now);
+        if (this.correcting && !this.nudging && this.player.isPlaying()) {
+            const last = this.trail[this.trail.length - 1];
+            if (last === undefined || now - last.at >= CORRECTION.trimSampleMs) {
+                this.trail.push({ at: now, gapMs: gapMs + this.credited });
+                this.learnTrim(reference.entry, now);
+            }
         }
+
+        // Measured every time, acted on rarely: everything below this line is about whether
+        // the player should be touched at all, and the answer is usually no.
+        const gap = Math.abs(gapMs);
+
+        // A nudge is a bet that the gap is small, and it runs for as long as the gap takes. If
+        // the gap turns out to be the other kind — the room re-anchored, somebody seeked — the
+        // bet is called off rather than waited out, which is the only thing keeping a ten-second
+        // nudge from being ten seconds of ignoring the room.
+        if (this.nudging) {
+            if (gap < seekableFrom()) return;
+            this.callOff(reference.entry);
+        }
+
+        if (!this.correcting || !this.player.isPlaying()) return;
+        if (this.gaps.length < CORRECTION.agreeing) return;
+        if (now - this.lastCorrectionAt < CORRECTION.settleMs) return;
+
+        // The room's number, and nothing of this module's own invention.
+        const threshold = Math.max(CORRECTION.floorMs, this.host.toleranceMs());
+        if (gap < threshold) return;
+
+        if (gap < seekableFrom()) this.nudge(reference.entry, gapMs);
+        else this.jump(reference.entry, target);
+    }
+
+    /**
+     * Absorbs the gap into the rate: {@link bendFor} firmly, for however long that takes.
+     *
+     * A person watching a film notices 4x for a second and does not notice 1.05x at all, so the
+     * bend is what the gap chooses and the time it takes is roughly fixed.
+     */
+    private nudge(entry: EntryId, gapMs: number): void {
+        this.clearCorrectionTimer();
+        const bend = bendFor(gapMs);
+        const duration = Math.abs(gapMs / bend);
+        const factor = 1 + bend;
+        this.setRate(entry, factor);
+        this.nudgeFrom = { at: this.now(), bend };
+        this.nudging = true;
+        this.correcting = false;
+        this.host.onCorrection(`speed x${factor.toFixed(3)} for ${Math.round(duration)} ms`);
+        this.correctionTimer = this.scheduler.setTimeout(() => {
+            this.endNudge();
+            this.resetRate(entry);
+            this.corrected();
+        }, duration);
+    }
+
+    /**
+     * Reads the drift off a clean stretch of measurements and takes it out of the rate.
+     *
+     * Folded rather than set: the stretch was measured with the current trim already applied, so
+     * what the slope says is whatever is *left*, and each fold leaves less. Two or three windows
+     * and the gap stops growing at all.
+     */
+    private learnTrim(entry: EntryId, now: number): void {
+        const first = this.trail[0];
+        if (first === undefined || now - first.at < CORRECTION.trimWindowMs) return;
+
+        const perMinute = slopeOf(this.trail) * 60_000;
+        this.restartTrail();
+        if (Math.abs(perMinute) < CORRECTION.trimFloorMsPerMin) return;
+
+        const folded = this.trim * (1 + perMinute / 60_000);
+        this.trim = Math.min(1 + CORRECTION.maxTrim, Math.max(1 - CORRECTION.maxTrim, folded));
+        if (!this.nudging) this.resetRate(entry);
+    }
+
+    /**
+     * Everything measured is about where the player was, and it is about to be somewhere else.
+     *
+     * For a *discontinuity* only — a seek, a command, a re-anchored room. A nudge is not one:
+     * it is a known bend for a known time and the trail carries it as a credit instead.
+     */
+    private restart(): void {
+        this.gaps.length = 0;
+        this.restartTrail();
+    }
+
+    /** The drift trail and the credit that belongs to it, which only mean anything together. */
+    private restartTrail(): void {
+        this.trail = [];
+        this.credited = 0;
+    }
+
+    /**
+     * Adds what the nudge in flight has moved the player by, so far.
+     *
+     * The trail is the gap *as though nobody had touched it*, so a nudge is accounted for rather
+     * than thrown away. Without this the drift could only ever be learned in a room that was not
+     * being corrected, which is the one room that does not need it: at a tenth of a second of
+     * tolerance and a minute of drift, a nudge lands every two and a half minutes and would clear
+     * the trail for ever.
+     *
+     * Idempotent: the mark moves with each call, so crediting twice adds nothing twice.
+     */
+    private credit(now: number): void {
+        const nudge = this.nudgeFrom;
+        if (nudge === null) return;
+        this.credited += nudge.bend * (now - nudge.at);
+        this.nudgeFrom = { at: now, bend: nudge.bend };
+    }
+
+    /** The nudge is over, however it ended: take the last of its credit and forget it. */
+    private endNudge(): void {
+        this.credit(this.now());
+        this.nudgeFrom = null;
+    }
+
+    /** Stops a nudge where it stands, because the reason for it has gone. */
+    private callOff(entry: EntryId): void {
+        this.clearCorrectionTimer();
+        this.resetRate(entry);
+        this.correcting = true;
+    }
+
+    /** Closes the gap the only other way there is, when the rate cannot reach it. */
+    private jump(entry: EntryId, target: ContentTicks): void {
+        this.clearCorrectionTimer();
+        // Unlike a nudge, this one cannot be credited: where the player actually lands is mpv's
+        // answer and not the follower's, so the trail starts again from here.
+        this.restartTrail();
+        void this.seekContent(entry, target);
+        this.correcting = false;
+        this.host.onCorrection('seek');
+        this.correctionTimer = this.scheduler.setTimeout(() => this.corrected(), CORRECTION.settleMs);
+    }
+
+    /**
+     * A correction is over: the player is where it was put, and the measurements taken while it
+     * was being moved are about a position it has left.
+     *
+     * The quiet window starts here rather than when the correction began, so a nudge that took
+     * eight seconds is not followed instantly by another.
+     */
+    private corrected(): void {
+        this.endNudge();
+        this.correctionTimer = null;
+        this.nudging = false;
+        this.correcting = true;
+        this.lastCorrectionAt = this.now();
+        // The median window only: it is about a position the player has just left. The trail
+        // survives, because what the nudge did to it is written down in the credit.
+        this.gaps.length = 0;
+        this.host.onCorrection(NO_CORRECTION);
     }
 
     /** The room changed this member's map: the base rate may have changed with it. */
     mappingChanged(entry: EntryId): void {
+        const base = baseRate(this.host.mapFor(entry));
+        if (base !== this.knownBase) {
+            // The copy has been measured again. What the trim had learned was partly a
+            // correction to the scale that measurement replaced, so it is learned again from
+            // nothing rather than carried over as a correction to a number that moved.
+            this.knownBase = base;
+            this.trim = 1;
+        }
+        this.restartTrail();
         if (!this.nudging) this.resetRate(entry);
     }
 
@@ -305,6 +627,9 @@ export class Follower {
         this.clearScheduled();
         this.reference = null;
         this.drift = null;
+        this.lastCorrectionAt = -Infinity;
+        // The trim is not forgotten here: a reconnection does not change what this machine's
+        // clock does, and relearning it costs three minutes of being pulled about again.
     }
 
     private roomNow(): WireTime {
@@ -321,7 +646,7 @@ export class Follower {
             this.scheduled = this.scheduler.setTimeout(() => {
                 this.scheduled = null;
                 void this.player.play();
-                this.enableCorrectionIn(CORRECTION.maxSpeedMs / 2);
+                this.enableCorrectionIn(CORRECTION.settleMs);
             }, whenLocal - now);
             return;
         }
@@ -331,7 +656,7 @@ export class Follower {
             const target = this.referencePosition();
             if (target !== null) await this.seekContent(entry, target);
         })();
-        this.enableCorrectionIn(CORRECTION.maxSpeedMs / 2);
+        this.enableCorrectionIn(CORRECTION.settleMs);
     }
 
     private at(when: WireTime, run: () => Promise<void>): void {
@@ -362,6 +687,9 @@ export class Follower {
         }
         this.clearCorrectionTimer();
         this.correcting = false;
+        // The player is about to be put somewhere: what was measured about where it was is
+        // not about where it will be.
+        this.restart();
         if (this.reference) this.resetRate(this.reference.entry);
     }
 
@@ -371,6 +699,7 @@ export class Follower {
             this.correctionTimer = null;
         }
         if (this.nudging) {
+            this.endNudge();
             this.nudging = false;
             this.host.onCorrection(NO_CORRECTION);
         }
@@ -380,9 +709,15 @@ export class Follower {
         this.setRate(entry, 1);
     }
 
-    /** `factor` is how much faster than the room's pace; the map decides the rest. */
+    /**
+     * `factor` is how much faster than the room's pace; the map and the trim decide the rest.
+     *
+     * Three things multiplied, and they answer three different questions: the map is what the
+     * *copy* is, the trim is what the *clock* is, and the factor is what is being done about the
+     * gap right now. Only the last one goes away.
+     */
     private setRate(entry: EntryId, factor: number): void {
-        const rate = baseRate(this.host.mapFor(entry)) * factor;
+        const rate = baseRate(this.host.mapFor(entry)) * this.trim * factor;
         if (rate === this.rate) return;
         this.rate = rate;
         this.player.setRate(rate);

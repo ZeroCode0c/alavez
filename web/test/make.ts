@@ -19,6 +19,7 @@ export const member = (n: number, over: Partial<MemberInfo> = {}): MemberInfo =>
     Presence: 'Here',
     HasAgent: true,
     DriftMs: 0,
+    ManualToleranceMs: null,
     Score: 100,
     RttMs: 30,
     ToleranceMs: 180,

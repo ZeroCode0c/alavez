@@ -56,7 +56,10 @@ export interface MemberInfo {
     readonly HasAgent: boolean;
     readonly Score: number;
     readonly RttMs: number;
+    /** The measurement, or what they asked to put up with, whichever is more forgiving. */
     readonly ToleranceMs: number;
+    /** What they asked to put up with, if they asked. Null means the measurement decides. */
+    readonly ManualToleranceMs: number | null;
     readonly Buffering: boolean;
     readonly OnBattery: boolean;
     /** How far their playback sits from where the room said it should be; positive is ahead. */

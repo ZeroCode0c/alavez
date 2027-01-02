@@ -895,6 +895,127 @@ fn a_leader_genuinely_adrift_becomes_the_clock() {
     );
 }
 
+// ---- how much drift somebody will put up with -------------------------------------------
+
+fn tolerance_of(room: &Room, who: &MemberId, now: Instant) -> f64 {
+    room.snapshot(now)
+        .members
+        .into_iter()
+        .find(|m| &m.id == who)
+        .expect("a member")
+        .tolerance_ms
+}
+
+#[test]
+fn asking_for_more_room_than_the_line_needs_is_given() {
+    let now = Instant::now();
+    let mut room = populated(2, now);
+    let measured = tolerance_of(&room, &member(1), now);
+    assert!(
+        measured < 1_200.0,
+        "the test needs a line better than it asks for"
+    );
+
+    room.set_tolerance(&member(1), Some(1_200), now);
+
+    assert_eq!(tolerance_of(&room, &member(1), now), 1_200.0);
+    assert_eq!(
+        tolerance_of(&room, &member(2), now),
+        measured,
+        "one member's comfort moved somebody else's"
+    );
+    assert_eq!(
+        room.snapshot(now)
+            .members
+            .into_iter()
+            .find(|m| m.id == member(1))
+            .expect("a member")
+            .manual_tolerance_ms,
+        Some(1_200),
+        "the room did not say that this one was asked for"
+    );
+}
+
+#[test]
+fn asking_to_be_held_closer_than_the_line_allows_changes_nothing() {
+    let now = Instant::now();
+    let mut room = populated(1, now);
+    // A line with a tenth of a second of jitter on it: the room allows a third of a second.
+    room.report(
+        &member(1),
+        Metrics {
+            rtt_ms: 200.0,
+            jitter_ms: 100.0,
+            buffering_events: 0,
+            on_battery: false,
+            drift_ms: 0.0,
+        },
+        now,
+    );
+    let measured = tolerance_of(&room, &member(1), now);
+    assert!(measured > 300.0, "measured was {measured}");
+
+    room.set_tolerance(&member(1), Some(50), now);
+
+    assert_eq!(
+        tolerance_of(&room, &member(1), now),
+        measured,
+        "a wish to be corrected by less than the measurement error was granted"
+    );
+}
+
+#[test]
+fn nobody_can_ask_for_more_than_the_bound() {
+    let now = Instant::now();
+    let mut room = populated(1, now);
+
+    room.set_tolerance(&member(1), Some(i64::MAX), now);
+
+    assert_eq!(
+        tolerance_of(&room, &member(1), now),
+        MAX_MANUAL_TOLERANCE_MS as f64
+    );
+}
+
+#[test]
+fn handing_it_back_to_the_measurement_is_one_frame() {
+    let now = Instant::now();
+    let mut room = populated(1, now);
+    let measured = tolerance_of(&room, &member(1), now);
+    room.set_tolerance(&member(1), Some(4_000), now);
+    assert_eq!(tolerance_of(&room, &member(1), now), 4_000.0);
+
+    room.set_tolerance(&member(1), None, now);
+
+    assert_eq!(tolerance_of(&room, &member(1), now), measured);
+    assert!(
+        room.snapshot(now)
+            .members
+            .into_iter()
+            .all(|m| m.manual_tolerance_ms.is_none())
+    );
+}
+
+#[test]
+fn a_wish_from_somebody_who_is_not_in_the_room_is_not_kept() {
+    let now = Instant::now();
+    let mut room = populated(1, now);
+
+    let effects = room.set_tolerance(&member(9), Some(3_000), now);
+
+    assert_eq!(
+        effects.len(),
+        0,
+        "a stranger's wish was broadcast to the room"
+    );
+    assert!(
+        room.snapshot(now)
+            .members
+            .into_iter()
+            .all(|m| m.manual_tolerance_ms.is_none())
+    );
+}
+
 #[test]
 fn a_leader_on_a_slow_link_does_not_move_the_room() {
     let (mut room, started) = watching(Instant::now());

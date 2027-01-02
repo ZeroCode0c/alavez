@@ -92,6 +92,18 @@ síntoma porque nunca miró la causa; el agente lee la pendiente de su propio hu
 quita a la velocidad de reproducción, y después no queda nada que corregir. Menos
 correcciones no es la meta. *Ninguna* lo es, y el camino es una medición.
 
+## La comodidad se elige, la exactitud no
+
+Cuánto puede desfasarse alguien antes de que la sala lo traiga de vuelta se mide de su propia
+red, porque corregir a alguien por menos que su propio error de medida sólo hace que la imagen
+dé tirones. Pero el número que sale es sobre una *línea*, y una sala la ven personas: a veces
+importa menos que dos imágenes estén a un cuarto de segundo que tener una imagen que nadie
+toca, y sólo quien está delante de la pantalla sabe cuál de las dos noches es ésta.
+
+Por eso el deslizador de la sala pide **más** holgura, nunca menos. El coordinador se queda
+con el mayor de lo que pediste y de lo que mide tu línea. La comodidad es tuya; la exactitud
+que tu red no tiene no es tuya para reclamarla.
+
 ## Nadie bloquea a nadie
 
 Una playlist empieza tengan o no todos todo lo que hay en ella. Quien no tenga la entrada

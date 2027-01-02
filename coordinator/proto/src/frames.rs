@@ -294,6 +294,16 @@ pub enum ClientFrame {
         /// What they chose.
         offset: ContentTicks,
     },
+    /// How much drift this member would rather put up with than be corrected for.
+    ///
+    /// A wish for **more** room than the measurement allows, never less: the room keeps the
+    /// larger of the two, because asking to be held closer than the line can manage is asking
+    /// to be corrected by less than the measurement error, which is the one thing that is
+    /// guaranteed to make the picture stutter. `None` gives the measurement the last word again.
+    SetTolerance {
+        /// What they asked to put up with, in milliseconds, or `None` for whatever is measured.
+        ms: Option<i64>,
+    },
     /// The leader saying where it is. Once a second, and on every change of its own.
     Heartbeat {
         /// The election it believes is current.

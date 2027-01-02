@@ -115,6 +115,9 @@ const HAND_WRITTEN: Readonly<Record<string, ClientFrame>> = {
         Type: 'SetManualOffset',
         Data: { Entry: e1, Offset: contentTicks(-32_500_000) },
     },
+    SetTolerance: { Type: 'SetTolerance', Data: { Ms: 1_200 } },
+    // The same frame saying "go back to the measurement", which is a null and not an absence.
+    SetToleranceAutomatic: { Type: 'SetTolerance', Data: { Ms: null } },
     Heartbeat: {
         Type: 'Heartbeat',
         Data: {

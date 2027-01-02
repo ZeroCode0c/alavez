@@ -71,7 +71,11 @@ pub struct MemberInfo {
     /// Their round trip to the coordinator, in milliseconds.
     pub rtt_ms: f64,
     /// How far they may drift before the room corrects them, in milliseconds.
+    ///
+    /// The measurement, or what they asked to put up with, whichever is the more forgiving.
     pub tolerance_ms: f64,
+    /// What they asked to put up with, if they asked. `None` means the measurement decides.
+    pub manual_tolerance_ms: Option<i64>,
     /// Whether they are filling their buffer right now.
     pub buffering: bool,
     /// Whether they are on battery, which costs them a little in the score.

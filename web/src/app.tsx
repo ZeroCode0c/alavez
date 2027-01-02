@@ -90,6 +90,9 @@ export const App = ({ token }: AppProps) => {
                     Type: 'SetManualOffset',
                     Data: { Entry: entry, Offset: contentTicks(ms * TICKS_PER_MS) },
                 }),
+            // Yours, for your machine. The coordinator bounds it and keeps the larger of it and
+            // what your line measures, so this can buy comfort and cannot sell accuracy.
+            setSlack: (ms: number | null) => link.send({ Type: 'SetTolerance', Data: { Ms: ms } }),
             leave: () => link.leave(),
         }),
         [link, speaker],

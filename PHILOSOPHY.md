@@ -88,6 +88,18 @@ because it never looked at the cause; the agent reads the slope off its own gap 
 out of the playback rate, after which there is nothing left to correct. Fewer corrections is
 not the goal. *No* corrections is, and the way there is a measurement.
 
+## Comfort is a preference, accuracy is not
+
+How far a member may drift before the room pulls them back is measured from their own network,
+because correcting somebody by less than their own measurement error only makes the picture
+stutter. But the number that comes out is about a *line*, and a room is watched by people:
+sometimes two pictures a quarter of a second apart matter less than a picture that is never
+touched, and only the person in front of the screen knows which evening this is.
+
+So the slider in the room asks for **more** room to drift, never less. The coordinator keeps
+the larger of what you asked for and what your line measures. Comfort is yours to choose;
+accuracy your network does not have is not yours to claim.
+
 ## Nobody blocks anybody
 
 A playlist starts whether or not everyone has everything in it. A member who does not have

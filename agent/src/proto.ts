@@ -65,7 +65,10 @@ export interface MemberInfo {
     HasAgent: boolean;
     Score: number;
     RttMs: number;
+    /** The measurement, or what they asked to put up with, whichever is more forgiving. */
     ToleranceMs: number;
+    /** What they asked to put up with, if they asked; null leaves it to the measurement. */
+    ManualToleranceMs: number | null;
     Buffering: boolean;
     OnBattery: boolean;
     /** Their own measurement of how far they are from where the room said, relayed. */
@@ -209,6 +212,7 @@ export type ClientFrame =
           Data: { Entry: EntryId; LocalStart: LocalTicks; Features: number[] };
       }
     | { Type: 'SetManualOffset'; Data: { Entry: EntryId; Offset: ContentTicks } }
+    | { Type: 'SetTolerance'; Data: { Ms: number | null } }
     | {
           Type: 'Heartbeat';
           Data: {
@@ -369,6 +373,7 @@ function memberInfo(v: unknown, path: string): MemberInfo {
         Score: num(o.Score, `${path}.Score`),
         RttMs: num(o.RttMs, `${path}.RttMs`),
         ToleranceMs: num(o.ToleranceMs, `${path}.ToleranceMs`),
+        ManualToleranceMs: nullable(o.ManualToleranceMs, `${path}.ManualToleranceMs`, int),
         Buffering: bool(o.Buffering, `${path}.Buffering`),
         OnBattery: bool(o.OnBattery, `${path}.OnBattery`),
         DriftMs: num(o.DriftMs, `${path}.DriftMs`),
@@ -675,6 +680,13 @@ export function decodeClientFrame(text: string): ClientFrame {
                     Entry: str(data.Entry, '.Data.Entry'),
                     Offset: contentTicks(int(data.Offset, '.Data.Offset')),
                 },
+            };
+        }
+        case 'SetTolerance': {
+            const data = d();
+            return {
+                Type: 'SetTolerance',
+                Data: { Ms: nullable(data.Ms, '.Data.Ms', int) },
             };
         }
         case 'Heartbeat': {

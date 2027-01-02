@@ -87,6 +87,8 @@ interface Member {
     /** Their own measurement, relayed: positive is ahead. */
     driftMs: number;
     toleranceMs: number;
+    /** What they asked to put up with, if they asked; the real coordinator clamps it. */
+    manualToleranceMs: number | null;
 }
 
 interface Entry {
@@ -181,7 +183,8 @@ export async function startStub(options: StubOptions = {}): Promise<Stub> {
         HasAgent: member.attachments.has('Agent'),
         Score: 100 - member.rttMs - (member.onBattery ? 10 : 0),
         RttMs: member.rttMs,
-        ToleranceMs: member.toleranceMs,
+        ToleranceMs: Math.max(member.toleranceMs, member.manualToleranceMs ?? 0),
+        ManualToleranceMs: member.manualToleranceMs,
         Buffering: member.buffering,
         OnBattery: member.onBattery,
         DriftMs: member.driftMs,
@@ -582,6 +585,13 @@ export async function startStub(options: StubOptions = {}): Promise<Stub> {
                 }
                 return;
             }
+            case 'SetTolerance': {
+                // The stub keeps the wish and nothing else; the real coordinator bounds it and
+                // keeps the larger of it and the measurement.
+                member.manualToleranceMs = frame.Data.Ms;
+                broadcast({ Type: 'MemberChanged', Data: { Member: memberInfo(member) } });
+                return;
+            }
             case 'Report':
                 member.rttMs = frame.Data.RttMs;
                 member.jitterMs = frame.Data.JitterMs;
@@ -653,6 +663,7 @@ export async function startStub(options: StubOptions = {}): Promise<Stub> {
                     buffering: false,
                     driftMs: 0,
                     toleranceMs: 250,
+                    manualToleranceMs: null,
                 };
                 if (!revived) {
                     members.set(member.id, member);

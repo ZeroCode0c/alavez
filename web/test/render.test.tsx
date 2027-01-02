@@ -17,6 +17,7 @@ import { EMPTY_ROOM, reduce } from '../src/room/reducer.js';
 import { StubRoom, type Sink } from '../stub/room.js';
 import { decodeServerFrame } from '../src/wire/codec.js';
 import { speakerFor } from '../src/i18n/index.js';
+import { LEAST_MS, MOST_MS, Slack, slackText } from '../src/ui/Slack.js';
 import type { Actions } from '../src/ui/actions.js';
 import type { LinkState } from '../src/room/connection.js';
 import type { RoomToken } from '../src/wire/ids.js';
@@ -33,6 +34,7 @@ const nothing: Actions = {
     addVideos: () => {},
     claimCopy: () => {},
     nudge: () => {},
+    setSlack: () => {},
     leave: () => {},
 };
 
@@ -215,6 +217,59 @@ describe('the room on the page', () => {
         for (const forbidden of ['admin', 'owner', 'host', 'kick', 'permission', 'moderat']) {
             expect(words, forbidden).not.toContain(forbidden);
         }
+    });
+});
+
+describe('how much drift you will put up with', () => {
+    it('is offered on your own row and on nobody else’s', () => {
+        const page = draw(arrive());
+        const rows = [...page.querySelectorAll('.member')];
+        expect(rows.length).toBeGreaterThan(1);
+        const mine = rows.filter((row) => row.querySelector('.member__slack') !== null);
+        expect(mine).toHaveLength(1);
+        // Not because anybody is forbidden it: because only the person watching can judge it.
+        // The one row with the slider is the one that says "you".
+        expect(mine[0]?.textContent ?? '').toContain('you');
+    });
+
+    it('says what applies now, and that nobody has asked for anything', () => {
+        const page = draw(arrive());
+        const strip = page.querySelector('.member__slack');
+        expect(strip?.textContent ?? '').toContain('as measured');
+        const slider = strip?.querySelector('input[type="range"]') as HTMLInputElement | null;
+        expect(slider).not.toBeNull();
+        expect(Number(slider?.value)).toBeGreaterThanOrEqual(LEAST_MS);
+        expect(Number(slider?.value)).toBeLessThanOrEqual(MOST_MS);
+    });
+
+    it('asks for one number, on release, and not for every notch on the way', () => {
+        const asked: Array<number | null> = [];
+        const page = draw(arrive());
+        render(null, page);
+        const host2 = document.createElement('div');
+        document.body.append(host2);
+        render(
+            <Slack
+                toleranceMs={267}
+                askedMs={null}
+                speaker={speakerFor('en')}
+                onSlack={(ms) => asked.push(ms)}
+            />,
+            host2,
+        );
+        const slider = host2.querySelector('input[type="range"]') as HTMLInputElement;
+        slider.value = '1200';
+        slider.dispatchEvent(new Event('input', { bubbles: true }));
+        expect(asked, 'the room heard about a notch on the way past').toEqual([]);
+        slider.dispatchEvent(new Event('change', { bubbles: true }));
+        expect(asked).toEqual([1_200]);
+        host2.remove();
+    });
+
+    it('reads in milliseconds under a second and in seconds above', () => {
+        const { t } = speakerFor('en');
+        expect(slackText(267, t)).toBe('267 ms');
+        expect(slackText(1_200, t)).toBe('1.2 s');
     });
 });
 

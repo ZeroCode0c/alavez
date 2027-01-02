@@ -46,6 +46,14 @@ export interface Actions {
      * `Alt`-arrows over mpv's own window.
      */
     readonly nudge: (entry: EntryId, ms: number) => void;
+    /**
+     * How far out of step you will put up with on this machine, in whole milliseconds.
+     *
+     * `null` hands it back to the measurement. A number only ever buys *more* room: the
+     * coordinator keeps the larger of it and what your line measures, because being held closer
+     * than your own measurement error is what makes a picture stutter.
+     */
+    readonly setSlack: (ms: number | null) => void;
     /** Go, on purpose. Off the list at once. */
     readonly leave: () => void;
 }

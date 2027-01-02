@@ -34,6 +34,7 @@ const nothing: Actions = {
     addVideos: () => {},
     claimCopy: () => {},
     nudge: () => {},
+    setSlack: () => {},
     leave: () => {},
 };
 
@@ -60,6 +61,7 @@ const person = (id: MemberId, name: string): MemberInfo => ({
     Buffering: false,
     OnBattery: false,
     DriftMs: 0,
+    ManualToleranceMs: null,
 });
 
 const people: readonly MemberInfo[] = [person(me, 'Me'), person(them, 'Them')];

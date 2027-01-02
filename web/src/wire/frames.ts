@@ -94,6 +94,11 @@ export type ClientFrame =
           readonly Data: { readonly Entry: EntryId; readonly Offset: ContentTicks };
       }
     | {
+          /** More room to drift than the line asks for, or null to go back to the measurement. */
+          readonly Type: 'SetTolerance';
+          readonly Data: { readonly Ms: number | null };
+      }
+    | {
           readonly Type: 'Heartbeat';
           readonly Data: {
               readonly Epoch: Epoch;

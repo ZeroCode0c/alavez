@@ -33,6 +33,7 @@ const nothing: Actions = {
     addVideos: () => {},
     claimCopy: () => {},
     nudge: () => {},
+    setSlack: () => {},
     leave: () => {},
 };
 
@@ -47,6 +48,7 @@ const person: MemberInfo = {
     Buffering: false,
     OnBattery: false,
     DriftMs: 0,
+    ManualToleranceMs: null,
 };
 
 const entry = (id: string, title: string): EntryInfo => ({

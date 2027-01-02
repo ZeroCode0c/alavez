@@ -647,6 +647,41 @@ async fn everybody_is_told_to_play_and_the_room_keeps_saying_where_it_is() {
 }
 
 #[tokio::test]
+async fn what_somebody_will_put_up_with_reaches_the_room_and_comes_back_to_everybody() {
+    let address = coordinator().await;
+    let token = make_room(address).await;
+    let (mut room, _agent, me) = member(address, &token).await;
+    let (mut other, _their_agent, _) = member(address, &token).await;
+
+    say(&mut room, &ClientFrame::SetTolerance { ms: Some(1_200) }).await;
+
+    // It is a property of the member, so everybody's room hears about it, not only the asker's.
+    let seen = until(&mut other, |frame| match frame {
+        ServerFrame::MemberChanged { member } if member.id == me => {
+            Some((member.tolerance_ms, member.manual_tolerance_ms))
+        }
+        _ => None,
+    })
+    .await;
+    assert_eq!(seen, (1_200.0, Some(1_200)));
+
+    // And back again, in one frame, for a room that decides it would rather be exact.
+    say(&mut room, &ClientFrame::SetTolerance { ms: None }).await;
+    let measured = until(&mut other, |frame| match frame {
+        ServerFrame::MemberChanged { member } if member.id == me => {
+            Some((member.tolerance_ms, member.manual_tolerance_ms))
+        }
+        _ => None,
+    })
+    .await;
+    assert_eq!(measured.1, None, "the wish outlived being taken back");
+    assert!(
+        measured.0 > 0.0,
+        "and the measurement is a number, not nothing"
+    );
+}
+
+#[tokio::test]
 async fn a_heartbeat_that_took_a_while_to_arrive_is_not_a_leader_running_late() {
     let address = coordinator().await;
     let token = make_room(address).await;

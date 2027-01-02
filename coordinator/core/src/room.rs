@@ -81,6 +81,13 @@ pub const MAX_HEARTBEAT_AGE: Duration = Duration::from_secs(5);
 /// broken, and a reading that cannot be placed on the room's timeline cannot anchor it.
 pub const MAX_HEARTBEAT_LEAD: Duration = Duration::from_millis(1_000);
 
+/// The most drift anybody can ask to put up with, in milliseconds.
+///
+/// Not a safety limit -- somebody who wants ten seconds of slack is welcome to them, and it is
+/// their own evening -- but a bound on a number that arrives over a socket and is rendered by
+/// everybody else's room.
+pub const MAX_MANUAL_TOLERANCE_MS: i64 = 10_000;
+
 /// A duration as whole milliseconds, for comparing against wire times.
 #[must_use]
 fn ms(d: Duration) -> i64 {
@@ -327,6 +334,8 @@ pub struct Room {
     name: Option<String>,
     chat: VecDeque<ChatLine>,
     metrics: BTreeMap<MemberId, Metrics>,
+    /// What each member asked to put up with, for the few who asked.
+    manual_tolerance: BTreeMap<MemberId, i64>,
     buffering: BTreeMap<MemberId, bool>,
     /// The monotonic and wall clocks, paired once, so wire times can be derived from instants.
     clock: (Instant, WireTime),
@@ -346,6 +355,7 @@ impl Room {
             election: Election::new(),
             chat: VecDeque::new(),
             metrics: BTreeMap::new(),
+            manual_tolerance: BTreeMap::new(),
             buffering: BTreeMap::new(),
             clock: (now, wall),
         }
@@ -898,6 +908,46 @@ impl Room {
         effects
     }
 
+    /// Takes what a member would rather put up with than be corrected for.
+    ///
+    /// **It can only ever ask for more room, never less.** The room keeps the larger of this and
+    /// what the line measures, because being held closer than the measurement error is how a
+    /// member ends up corrected by less than the noise it is being measured with -- the whole
+    /// reason [`crate::score::tolerance_ms`] exists. So the slider in the room can buy comfort
+    /// and cannot sell accuracy it does not have.
+    ///
+    /// `None` hands the last word back to the measurement.
+    pub fn set_tolerance(&mut self, who: &MemberId, ms: Option<i64>, now: Instant) -> Vec<Effect> {
+        if self.roster.get(who).is_none() {
+            return Vec::new();
+        }
+        match ms {
+            Some(asked) => {
+                self.manual_tolerance
+                    .insert(who.clone(), asked.clamp(0, MAX_MANUAL_TOLERANCE_MS));
+            }
+            None => {
+                self.manual_tolerance.remove(who);
+            }
+        }
+        let mut effects: Vec<Effect> = self.member_changed(who).into_iter().collect();
+        effects.extend(self.settle(now));
+        effects
+    }
+
+    /// How far a member may drift: what the line can manage, or what they asked for if it is more.
+    fn tolerance_for(&self, who: &MemberId) -> f64 {
+        let measured = tolerance_ms(self.metrics.get(who), DEFAULT_PING_MS);
+        match self.manual_tolerance.get(who) {
+            #[expect(
+                clippy::cast_precision_loss,
+                reason = "a tolerance is milliseconds, bounded by MAX_MANUAL_TOLERANCE_MS"
+            )]
+            Some(asked) => measured.max(*asked as f64),
+            None => measured,
+        }
+    }
+
     /// Takes a heartbeat, which only counts from the leader and only at the current epoch.
     pub fn heartbeat(
         &mut self,
@@ -1420,7 +1470,8 @@ impl Room {
                     has_agent: member.attachments().has_agent(),
                     score: score(metrics, &state, DEFAULT_PING_MS),
                     rtt_ms: metrics.map_or(DEFAULT_PING_MS, |m| m.rtt_ms),
-                    tolerance_ms: tolerance_ms(metrics, DEFAULT_PING_MS),
+                    tolerance_ms: self.tolerance_for(id),
+                    manual_tolerance_ms: self.manual_tolerance.get(id).copied(),
                     buffering: self.buffering.get(id).copied().unwrap_or(false),
                     on_battery: metrics.is_some_and(|m| m.on_battery),
                     drift_ms: metrics.map_or(0.0, |m| m.drift_ms),

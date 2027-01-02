@@ -249,6 +249,26 @@
   {
     "json": {
       "Data": {
+        "Ms": 1200
+      },
+      "Type": "SetTolerance"
+    },
+    "kind": "client",
+    "name": "SetTolerance"
+  },
+  {
+    "json": {
+      "Data": {
+        "Ms": null
+      },
+      "Type": "SetTolerance"
+    },
+    "kind": "client",
+    "name": "SetToleranceAutomatic"
+  },
+  {
+    "json": {
+      "Data": {
         "At": 1767000000000,
         "Entry": "e1",
         "Epoch": 7,
@@ -387,6 +407,7 @@
               "DriftMs": -12.0,
               "HasAgent": true,
               "Id": "m-1",
+              "ManualToleranceMs": null,
               "Name": "Wren",
               "OnBattery": false,
               "Presence": "Here",
@@ -399,12 +420,13 @@
               "DriftMs": 0.0,
               "HasAgent": false,
               "Id": "m-2",
+              "ManualToleranceMs": 1200,
               "Name": "Pilar",
               "OnBattery": true,
               "Presence": "Abandoned",
               "RttMs": 96.0,
               "Score": 71.25,
-              "ToleranceMs": 400.0
+              "ToleranceMs": 1200.0
             }
           ],
           "Name": "Noche de cine",
@@ -501,6 +523,7 @@
               "DriftMs": -12.0,
               "HasAgent": true,
               "Id": "m-1",
+              "ManualToleranceMs": null,
               "Name": "Wren",
               "OnBattery": false,
               "Presence": "Here",
@@ -513,12 +536,13 @@
               "DriftMs": 0.0,
               "HasAgent": false,
               "Id": "m-2",
+              "ManualToleranceMs": 1200,
               "Name": "Pilar",
               "OnBattery": true,
               "Presence": "Abandoned",
               "RttMs": 96.0,
               "Score": 71.25,
-              "ToleranceMs": 400.0
+              "ToleranceMs": 1200.0
             }
           ],
           "Name": "Noche de cine",
@@ -591,6 +615,7 @@
           "DriftMs": 0.0,
           "HasAgent": false,
           "Id": "m-2",
+          "ManualToleranceMs": null,
           "Name": "Pilar",
           "OnBattery": true,
           "Presence": "Abandoned",

@@ -134,6 +134,8 @@ const checkMember = (v: unknown): void => {
     num(v, 'Score', 'MemberInfo');
     num(v, 'RttMs', 'MemberInfo');
     num(v, 'ToleranceMs', 'MemberInfo');
+    // Same rule as Holder.Manual: nobody asking is an explicit null, not a missing key.
+    if (field(v, 'ManualToleranceMs', 'MemberInfo') !== null) num(v, 'ManualToleranceMs', 'MemberInfo');
     bool(v, 'Buffering', 'MemberInfo');
     bool(v, 'OnBattery', 'MemberInfo');
 };

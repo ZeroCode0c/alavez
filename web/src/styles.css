@@ -841,6 +841,9 @@ input:focus-visible {
     gap: 11px;
     padding: 9px 15px;
     border-top: 1px solid var(--line-soft);
+    /* Only your own row has a fourth thing in it, and it takes a line of its own rather than
+       squeezing the three that every row has. */
+    flex-wrap: wrap;
 }
 
 .member--abandoned .member__name {
@@ -882,6 +885,93 @@ input:focus-visible {
     color: var(--ink-faint);
     font-variant-numeric: tabular-nums;
     flex: none;
+}
+
+/*
+ * How much drift you will put up with, on your own row and nobody else's.
+ *
+ * Deliberately quiet, and deliberately not next to the ping: the ping is a measurement and
+ * this is an opinion, and a room where the two look alike invites somebody to "fix" a number
+ * that is not wrong. See `Slack.tsx`.
+ */
+.member__slack {
+    flex: 1 0 100%;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    flex-wrap: nowrap;
+    margin-top: 2px;
+    padding: 3px 8px;
+    border-radius: 9px;
+    border: 1px solid var(--line-soft);
+    background: #ffffff05;
+}
+
+.slack__label {
+    font-size: 11px;
+    color: var(--ink-faint);
+}
+
+/* No mark on this track: every position on it is a legitimate answer, including both ends. */
+.slack__slider {
+    flex: 1 1 120px;
+    min-width: 64px;
+    height: 20px;
+    margin: 0;
+    appearance: none;
+    background: transparent;
+    cursor: ew-resize;
+}
+
+.slack__slider::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 2px;
+    background: #262b35;
+}
+
+.slack__slider::-moz-range-track {
+    height: 4px;
+    border-radius: 2px;
+    background: #262b35;
+}
+
+.slack__slider::-webkit-slider-thumb {
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    margin-top: -5px;
+    border-radius: 50%;
+    border: 2px solid var(--panel);
+    background: var(--accent);
+    cursor: grab;
+}
+
+.slack__slider::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 2px solid var(--panel);
+    background: var(--accent);
+    cursor: grab;
+}
+
+.slack__now {
+    min-width: 52px;
+    text-align: left;
+    color: var(--ink-faint);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Asked for by hand, and worth seeing at a glance that it was. */
+.slack__now--set {
+    color: var(--ink);
+}
+
+.slack__auto {
+    font-size: 11px;
+    color: var(--ink-faint);
+    white-space: nowrap;
 }
 
 .chat {

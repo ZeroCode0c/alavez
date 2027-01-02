@@ -69,6 +69,8 @@ interface StubMember {
     left: boolean;
     /** Its own measurement of how far its playback sits from the reference. */
     driftMs: number;
+    /** What they asked to put up with, if they asked. */
+    manualToleranceMs: number | null;
 }
 
 /** Why a room has nobody reachable in it. */
@@ -565,6 +567,7 @@ export class StubRoom {
             buffering: false,
             onBattery: false,
             driftMs: 0,
+            manualToleranceMs: null,
             left: false,
         };
         this.members.set(id, member);
@@ -610,6 +613,7 @@ export class StubRoom {
                 agent: -1,
                 score: companion.score,
                 driftMs: 0,
+                manualToleranceMs: null,
                 rttMs: companion.rttMs,
                 buffering: false,
                 onBattery: companion.onBattery,
@@ -657,10 +661,11 @@ export class StubRoom {
             // ghost is born.
             Presence: this.isHere(member) ? 'Here' : 'Abandoned',
             DriftMs: member.driftMs,
+            ManualToleranceMs: member.manualToleranceMs,
             HasAgent: member.agent !== null,
             Score: member.score,
             RttMs: member.rttMs,
-            ToleranceMs: 150 + member.rttMs,
+            ToleranceMs: Math.max(150 + member.rttMs, member.manualToleranceMs ?? 0),
             Buffering: member.buffering,
             OnBattery: member.onBattery,
         };

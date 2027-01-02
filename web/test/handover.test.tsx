@@ -54,6 +54,7 @@ const nothing: Actions = {
     addVideos: () => {},
     claimCopy: () => {},
     nudge: () => {},
+    setSlack: () => {},
     leave: () => {},
 };
 
@@ -69,6 +70,7 @@ const alone: readonly MemberInfo[] = [
         Buffering: false,
         OnBattery: false,
         DriftMs: 0,
+        ManualToleranceMs: null,
     },
 ];
 

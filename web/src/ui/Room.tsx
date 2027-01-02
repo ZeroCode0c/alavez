@@ -134,6 +134,7 @@ export const Room = ({ link, inviteUrl, clock, speaker, actions }: RoomProps) =>
                         me={link.room.me}
                         current={current?.entry ?? null}
                         speaker={speaker}
+                        actions={actions}
                     />
                     <Chat
                         lines={snapshot.Chat}

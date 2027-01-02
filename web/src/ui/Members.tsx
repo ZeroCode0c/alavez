@@ -7,6 +7,8 @@
  */
 
 import { chipFor, initialOf } from './people.js';
+import { Slack } from './Slack.js';
+import type { Actions } from './actions.js';
 import type { Speaker } from '../i18n/index.js';
 import type { MemberId } from '../wire/ids.js';
 import type { EntryInfo, MemberInfo, RoomSnapshot } from '../wire/types.js';
@@ -17,6 +19,7 @@ export interface MembersProps {
     /** The entry the room is on, when it is on one. */
     readonly current: EntryInfo | null;
     readonly speaker: Speaker;
+    readonly actions: Actions;
 }
 
 /** What one member is up to, as a catalogue key and the tone to say it in. */
@@ -42,7 +45,7 @@ export const stateOf = (
     return { key: 'member.here', tone: '' };
 };
 
-export const Members = ({ snapshot, me, current, speaker }: MembersProps) => {
+export const Members = ({ snapshot, me, current, speaker, actions }: MembersProps) => {
     const { t } = speaker;
     return (
         <section class="panel">
@@ -72,6 +75,19 @@ export const Members = ({ snapshot, me, current, speaker }: MembersProps) => {
                                 ? `${Math.round(member.RttMs)} ms`
                                 : '—'}
                         </span>
+                        {/*
+                         * Only your own, and not because anybody is forbidden the rest: how much
+                         * a correction is worth putting up with is the one thing in this room
+                         * that cannot be judged from another screen.
+                         */}
+                        {member.Id === me ? (
+                            <Slack
+                                toleranceMs={member.ToleranceMs}
+                                askedMs={member.ManualToleranceMs}
+                                speaker={speaker}
+                                onSlack={actions.setSlack}
+                            />
+                        ) : null}
                     </div>
                 );
             })}

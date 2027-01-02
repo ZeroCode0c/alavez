@@ -24,6 +24,17 @@ All notable changes to this project are documented here. The format follows
   two *copies*, measured from their audio by the coordinator; this is the difference between two
   *clocks*, measured from the gap by the agent. Neither is guessed; the second is simply not
   visible in a file.
+- **How much drift you will put up with is a slider in the room, per machine.** The room works
+  the number out from each member's own round trips, and that number is about a *network*. It
+  cannot know that this machine stutters when the rate is touched, that this screen is across the
+  room from the sound, or that tonight nobody minds a quarter of a second. Sometimes comfort
+  matters more than exactness and only the person in front of the screen knows when -- so the
+  slider is on your own row, sent on release like the shift, and shown to everybody because a
+  member who is allowed a second of drift is a member whose row should say so. **It only ever
+  asks for more room, never less:** the coordinator keeps the larger of what you asked for and
+  what your line measures, because being held closer than your own measurement error is exactly
+  what makes a picture stutter. A slider that could sell accuracy your network does not have
+  would be this release's own bug, offered as a feature.
 - **The whole thing, against the real coordinator.** `agent/test/real-coordinator.test.ts`
   starts the Rust binary, asks it for a room over HTTP exactly as the page's button does,
   joins with two agents holding two genuinely different rips, and checks that both players

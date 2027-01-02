@@ -84,7 +84,11 @@ export const Slack = ({ toleranceMs, askedMs, speaker, onSlack, smooth, onSmooth
              * The slider is about how big a gap is worth a correction, so with corrections off
              * it is about nothing. Left visible and disabled rather than removed: what you chose
              * is still what comes back when you turn corrections on again.
+             *
+             * Its four parts are one thing and are grouped as one, so that a row too narrow for
+             * both controls breaks between them and not through the middle of the slider.
              */}
+            <span class="slack">
             <span class={`slack__label${smooth ? ' slack__label--moot' : ''}`}>
                 {t('member.slackLabel')}
             </span>
@@ -121,6 +125,7 @@ export const Slack = ({ toleranceMs, askedMs, speaker, onSlack, smooth, onSmooth
                     {t('member.slackReset')}
                 </button>
             )}
+            </span>
         </div>
     );
 };

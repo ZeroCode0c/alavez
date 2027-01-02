@@ -896,15 +896,45 @@ input:focus-visible {
  */
 .member__slack {
     flex: 1 0 100%;
+    /*
+     * As wide as the row, never as wide as what is in it. Without this the automatic minimum
+     * size of a flex item wins, the row grows to the width of its own contents, and -- since
+     * nothing here clips -- two controls' worth of text hangs out over the edge of the panel
+     * and off the side of the window. The panel is about 280px; the contents are not.
+     */
+    min-width: 0;
     display: flex;
     align-items: center;
-    gap: 9px;
-    flex-wrap: nowrap;
+    /*
+     * Two groups, the switch and the slider, side by side when the panel is wide enough for
+     * both and stacked when it is not. They wrap against each other and never within: see
+     * `.slack`.
+     */
+    flex-wrap: wrap;
+    column-gap: 9px;
+    row-gap: 3px;
     margin-top: 2px;
     padding: 3px 8px;
     border-radius: 9px;
     border: 1px solid var(--line-soft);
     background: #ffffff05;
+}
+
+/*
+ * The slider and the three things that read it: one group, so the row breaks between the two
+ * controls before it breaks between a slider and its reading. It may still wrap inside when
+ * even that does not fit -- the words here are a translator's to choose and "as measured" is
+ * half the width of "lo que mida tu red" -- and a third line is better than a panel with
+ * writing hanging over its edge.
+ */
+.slack {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    column-gap: 9px;
+    row-gap: 3px;
 }
 
 .slack__label {
@@ -979,6 +1009,7 @@ input:focus-visible {
  * anything: with it on, no gap is worth a correction and the slider beside it is about nothing.
  */
 .smooth {
+    flex: 0 0 auto;
     display: flex;
     align-items: center;
     gap: 5px;

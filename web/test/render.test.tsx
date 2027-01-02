@@ -246,6 +246,23 @@ describe('how much drift you will put up with', () => {
         expect(Number(slider?.value)).toBeLessThanOrEqual(MOST_MS);
     });
 
+    /*
+     * The panel is about 280 pixels wide and the two controls together are not. The row has to
+     * be able to break between them, which it can only do if the slider and the three things
+     * that read it are one element: without the grouping the row breaks wherever it likes, and
+     * a slider ends up on one line with its own reading on the next. The CSS cannot be tested
+     * here -- jsdom lays nothing out -- but the shape it needs can be.
+     */
+    it('is two groups, so a panel too narrow for both breaks between them', () => {
+        const page = draw(arrive());
+        const strip = page.querySelector('.member__slack');
+        const groups = [...(strip?.children ?? [])].map((el) => el.className);
+        expect(groups).toEqual(['smooth', 'slack']);
+        const dial = strip?.querySelector('.slack');
+        expect(dial?.querySelector('input[type="range"]')).not.toBeNull();
+        expect(dial?.textContent ?? '').toContain('as measured');
+    });
+
     it('asks for one number, on release, and not for every notch on the way', () => {
         const asked: Array<number | null> = [];
         const page = draw(arrive());

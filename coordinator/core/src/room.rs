@@ -132,6 +132,13 @@ pub enum Effect {
     /// frame meant for it must not also reach the browser, which has no business opening a
     /// file dialog and no way to answer one.
     ToAgent(MemberId, Box<ServerFrame>),
+    /// A line for whoever is reading the coordinator's output: what the room just did.
+    ///
+    /// The room decides and the server speaks; a pure core cannot print. Only for the handful of
+    /// things that are invisible from outside and impossible to diagnose without -- re-anchoring
+    /// the room's clock, above all, which every player in the room has to follow and which
+    /// nothing in any agent's log can tell apart from a player that cannot hold a position.
+    Note(String),
     /// Correlate this member's audio against the entry's feature track, off the room's task.
     ///
     /// The room never does this work itself: it is tens of millions of float operations, and
@@ -1057,13 +1064,24 @@ impl Room {
             from: carried,
             since: now,
         };
-        vec![Effect::Broadcast(Box::new(ServerFrame::Act(
-            proto::frames::Command::Sync {
+        // How far the room's own clock just moved, which is what every other member is about to
+        // follow. A room doing this every few seconds is the thing to look for: the threshold
+        // above is a fixed 250 ms, and on a link whose round trip is of that order the leader's
+        // reading and the room's arithmetic disagree by that much on noise alone.
+        let step_ms = (carried.0 - derived.0) / TICKS_PER_MS;
+        vec![
+            Effect::Note(format!(
+                "room clock re-anchored {step_ms:+} ms onto the leader's reading                  (apart {} ms, threshold {} ms, reading {} ms old)",
+                apart / TICKS_PER_MS,
+                RESYNC_THRESHOLD.0 / TICKS_PER_MS,
+                behind_by,
+            )),
+            Effect::Broadcast(Box::new(ServerFrame::Act(proto::frames::Command::Sync {
                 entry: current,
                 position: carried,
                 at: self.wire(now),
-            },
-        )))]
+            }))),
+        ]
     }
 
     /// Takes a line of chat.

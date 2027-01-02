@@ -42,6 +42,8 @@ interface Harness {
     at(ms: number): void;
     readonly corrections: string[];
     readonly drifts: number[];
+    /** Every step a `Sync` made in the reference, in milliseconds. */
+    readonly steps: number[];
     readonly landed: Array<{ entry: string; position: ContentTicks }>;
     stopped: boolean;
     map: SourceMap;
@@ -76,6 +78,7 @@ function harness(): Harness {
     };
     const corrections: string[] = [];
     const drifts: number[] = [];
+    const steps: number[] = [];
     const landed: Array<{ entry: string; position: ContentTicks }> = [];
     const state = {
         map: { Scale: 1, Offset: contentTicks(0) } as SourceMap,
@@ -95,6 +98,7 @@ function harness(): Harness {
         },
         onBehind: ms => drifts.push(ms),
         onCorrection: what => corrections.push(what),
+        onResync: stepMs => steps.push(stepMs),
     };
 
     const follower = new Follower({
@@ -139,6 +143,7 @@ function harness(): Harness {
         player,
         corrections,
         drifts,
+        steps,
         landed,
         get stopped() {
             return state.stopped;
@@ -366,7 +371,7 @@ test('a small gap is closed by nudging the speed, and the nudge ends on its own'
     assert.ok(h.player.rate > 1, 'it is still catching up');
     h.tick(20);
     assert.equal(h.player.rate, 1, 'and it goes back to the pace the map asks for');
-    assert.ok(h.corrections.includes(NO_CORRECTION));
+    assert.ok(h.corrections.some(c => c.startsWith(NO_CORRECTION)), h.corrections.join(','));
 });
 
 test('the further out the player is, the firmer the correction, up to a seek', () => {
@@ -709,3 +714,53 @@ test('a reference position is extrapolated on the room’s clock, not on this on
     assert.equal(h.follower.referencePosition(), 12_500 * TICKS_PER_MS);
 });
 
+
+/**
+ * The tug this exists to stop.
+ *
+ * Taken from a real log: a room on a bad line re-anchors its own clock every few seconds, by a
+ * few hundred milliseconds each time, because the coordinator's re-anchor threshold is the size
+ * of the link's own measurement error. The player was tracking the reference perfectly -- the
+ * gap reads the same value to the millisecond for seconds at a time -- and then the step lands
+ * in the middle of the median window, which reads neither the old gap nor the new one but the
+ * step itself, once, as a gap the size of the step. That phantom crossed the tolerance, a nudge
+ * started, the window filled with fresh readings, the gap was back to what it always was, and
+ * the bend came off again. The rate went 1.00 -> 0.95 -> 1.00 inside a second, three times in
+ * three minutes, while the gap it was supposedly correcting never moved.
+ *
+ * What a person sees is not drift and not a correction: it is a correction decided from
+ * arithmetic about a reference that had already moved.
+ */
+test('a step in the room’s clock is not a gap, and is not corrected as one', () => {
+    const h = harness();
+    h.tolerance = 370; // what a link with 180 ms of round trip and 87 ms of jitter is allowed
+    void h.follower.apply({
+        Command: 'Sync',
+        Entry: 'e1',
+        Position: contentTicks(10_000 * TICKS_PER_MS),
+        At: 6000,
+    });
+    h.player.playing = true;
+    h.tick(2000);
+
+    // Sitting 300 ms ahead of the room, steadily: inside what the room allows, so nothing is
+    // done about it however long it goes on.
+    h.player.position = localTicks((12_000 + 300) * TICKS_PER_MS);
+    for (let i = 0; i < 12; i++) h.follower.tick();
+    assert.deepEqual(h.corrections, [], 'a gap the room allows is not corrected');
+
+    // And now the room steps its clock 350 ms the other way, as it does on every re-anchor.
+    // Measured against the old reference the player is suddenly 650 ms out -- past the
+    // tolerance -- but nothing about the player changed, and the next step takes it back.
+    void h.follower.apply({
+        Command: 'Sync',
+        Entry: 'e1',
+        Position: contentTicks((12_000 - 350) * TICKS_PER_MS),
+        At: 8000,
+    });
+    assert.deepEqual(h.steps.map(Math.round), [-350], 'the step is measured and said out loud');
+
+    for (let i = 0; i < 4; i++) h.follower.tick();
+    assert.deepEqual(h.corrections, [], 'the step was not mistaken for a gap');
+    assert.equal(h.player.rate, 1, 'and the rate was never touched');
+});

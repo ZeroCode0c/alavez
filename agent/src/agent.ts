@@ -55,6 +55,15 @@ export const HEARTBEAT_MS = 1000;
 export const METRICS_MS = 5000;
 
 /**
+ * A step in the room's clock big enough that somebody will see it being followed.
+ *
+ * Only a note in the log: the coordinator's `RESYNC_THRESHOLD` is what decides whether to step
+ * at all, and this is a quarter of a second, which is where a step stops being arithmetic and
+ * starts being a tug on every player in the room.
+ */
+export const RESYNC_NOTICEABLE_MS = 250;
+
+/**
  * How often the measured gap is written to the log, with `--verbose`.
  *
  * It is measured four times a second, which is far too often to write down, and it is also the
@@ -195,6 +204,7 @@ export class Agent {
             },
             onBehind: ms => this.noteBehind(ms),
             onCorrection: what => this.deps.logger.debug('correction', what),
+            onResync: stepMs => this.noteResync(stepMs),
         };
         this.follower = new Follower({
             player: {
@@ -250,12 +260,39 @@ export class Agent {
         return this.follower.behindMs;
     }
 
+    private wasLeading = false;
+
     private myInfo() {
         return this.snapshot?.Members.find(m => m.Id === this.me) ?? null;
     }
 
     private isLeader(): boolean {
-        return this.me !== null && this.snapshot?.Leader?.Member === this.me;
+        const leading = this.me !== null && this.snapshot?.Leader?.Member === this.me;
+        // Written down on the way through, because leadership that flaps is invisible from
+        // here otherwise: the follower simply stops measuring a gap for a moment, and the log
+        // of a room whose reference keeps changing hands reads like a player that cannot hold
+        // a position. Whoever the room follows is also whose clock everybody else steps to.
+        if (leading !== this.wasLeading) {
+            this.wasLeading = leading;
+            this.deps.logger.debug(leading ? 'the room follows this player now' : 'the room follows somebody else now');
+        }
+        return leading;
+    }
+
+    /**
+     * A `Sync` moved the reference: how far, and which way.
+     *
+     * This is the room changing its own mind about where the film is, not this player drifting.
+     * A room that does it every few seconds turns every follower into one that is forever being
+     * corrected, and from inside a follower the two look identical -- hence the line.
+     */
+    private noteResync(stepMs: number): void {
+        const step = Math.round(stepMs);
+        if (step === 0) return;
+        this.deps.logger.debug(
+            `the room stepped its clock ${step > 0 ? '+' : ''}${step} ms` +
+                `${Math.abs(step) >= RESYNC_NOTICEABLE_MS ? ' -- which everybody has to follow' : ''}`,
+        );
     }
 
     /** This member's mapping for an entry: what the room measured, or a shift set by hand. */

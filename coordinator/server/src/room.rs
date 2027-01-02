@@ -515,6 +515,7 @@ impl Task {
                         // Dropping its sender closes the socket once what is queued has gone.
                         self.outboxes.remove(&at);
                     }
+                    Effect::Note(line) => eprintln!("alavez: {line}"),
                     Effect::Correlate { entry, member } => self.correlate(&entry, &member),
                     Effect::Wipe => over = true,
                 }

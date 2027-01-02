@@ -6,8 +6,36 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **A step in the room's clock is no longer mistaken for a gap, which is what the tug was.** On a
+  link whose round trip is of the same order as the coordinator's 250 ms re-anchor threshold, the
+  room re-anchors onto the leader's reading every few seconds and steps its own clock a few
+  hundred milliseconds each time. A follower tracked the reference perfectly through all of it --
+  the gap read the same value to the millisecond for seconds at a time -- but the step landed in
+  the middle of the median window, which then read neither the old gap nor the new one: it read
+  *the step*, once, as a gap the size of the step. That phantom crossed the tolerance, a nudge
+  started, the window filled with fresh readings, the gap was back to what it had always been,
+  and the bend came off again. 1.00 -> 0.95 -> 1.00 inside a second, over and over, while the
+  thing it was correcting never moved. What that is to watch is not drift and not a correction:
+  it is a correction decided from arithmetic about a reference that had already moved. A `Sync`
+  that steps the reference now empties the measurement window, because those readings are about a
+  reference that no longer exists, and a step small enough to be measurement error also gets the
+  quiet period a real correction gets. A step too big for any nudge to absorb is acted on at once
+  as before -- the room really is somewhere else.
+
 ### Added
 
+- **Three things that were happening with nothing to show for them now say so.** Diagnosing the
+  above from an agent's log was impossible, because the three events that explain it were all
+  silent. A `Sync` that moves the reference now reports the step and which way (`the room stepped
+  its clock -350 ms`); every correction says why it ended, where they all used to print `none`
+  whether the nudge had run its ten seconds or been cut off after three hundred milliseconds --
+  opposite events; and the agent says when the room starts or stops following its clock, so
+  leadership that flaps is visible instead of looking like a player that cannot hold a position.
+  On the other side, the coordinator prints every re-anchor with the step, how far apart the
+  leader and the room's arithmetic were, the threshold, and the age of the reading -- its first
+  line about a decision rather than about the socket.
 - **The agent writes every run down, so a night that went wrong can be read the morning after.**
   Until now the only account of a run was whatever `--verbose` had printed to a terminal, and
   the runs worth looking into are exactly the ones nobody suspected at the time: you cannot go

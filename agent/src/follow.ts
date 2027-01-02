@@ -222,6 +222,16 @@ export interface FollowHost {
     /** Told whenever a Stop takes the player off an entry. */
     onStopped(): void;
     /** The measured gap, reference minus local, in milliseconds of content time. */
+    /**
+     * Called when a `Sync` moves the reference out from under the player.
+     *
+     * `stepMs` is how far the room's idea of the position jumped, measured at the same instant
+     * against the old reference and the new one: positive means the room moved forward. A step
+     * is not drift and it is not this member's doing, and without it in the log a room whose
+     * clock is being re-anchored every few seconds is indistinguishable from a player that
+     * cannot hold a position -- the gap series looks the same from here either way.
+     */
+    onResync(stepMs: number): void;
     /** Called with how far behind this member is, in milliseconds; negative is ahead. */
     onBehind(ms: number): void;
     /** What the follower is doing about the gap, for the OSD. */
@@ -253,6 +263,22 @@ interface Reference {
 }
 
 export const NO_CORRECTION = 'none';
+
+/**
+ * Why a correction stopped, said out loud.
+ *
+ * `none` on its own was true and useless: a nudge that ran its ten seconds and a nudge cut off
+ * after three hundred milliseconds both printed it, and those are opposite events -- the first
+ * is the loop working, the second is the loop being overruled by something that moved the
+ * player. Telling them apart in a log is the difference between "it corrected" and "it lurched".
+ */
+export const ENDED = {
+    ranOut: 'ran its course',
+    calledOff: 'called off, the gap is not the kind a nudge can close',
+    overruled: 'cut short, the room moved the player',
+    replaced: 'cut short by another correction',
+    landed: 'the seek landed',
+} as const;
 
 export class Follower {
     private reference: Reference | null = null;
@@ -354,7 +380,15 @@ export class Follower {
 
     async apply(command: Command): Promise<void> {
         switch (command.Command) {
-            case 'Sync':
+            case 'Sync': {
+                // What the old reference said about this instant, before it is replaced: the
+                // difference between the two is the step, and one reading of `now` for both so
+                // that the step is the room's and not the clock's.
+                const now = this.now();
+                const was = this.reference;
+                const before = was && was.running && was.entry === command.Entry
+                    ? this.referencePosition(now)
+                    : null;
                 // A fresh reference and nothing else: this is what keeps a room in step instead
                 // of lurching once a second.
                 this.reference = {
@@ -363,6 +397,37 @@ export class Follower {
                     at: command.At,
                     running: true,
                 };
+                if (before !== null) {
+                    const after = this.referencePosition(now);
+                    if (after !== null) {
+                        const stepMs = (after - before) / TICKS_PER_MS;
+                        this.host.onResync(stepMs);
+                        // **Nothing is decided from a window that straddles a step.**
+                        //
+                        // This is the whole of why a room that re-anchors often feels like a
+                        // player that cannot hold a position. The measurements taken before the
+                        // step are about a reference that no longer exists, and the median of
+                        // five that mixes them with the ones after reads neither: it reads the
+                        // step, once, as a gap the size of the step. That phantom is what
+                        // crosses the tolerance and starts a nudge -- and a moment later the
+                        // window has filled with fresh readings, the gap is back to what it
+                        // always was, and the bend is taken off again. The rate steps in and out
+                        // inside a second, which is *exactly* the tug: not the drift, not the
+                        // correction, but a correction decided from arithmetic about a reference
+                        // that had already moved. So the window is emptied, and the quiet period
+                        // a real correction gets is given to a step as well, because a step the
+                        // room took back is not worth touching the player for.
+                        if (stepMs !== 0) {
+                            this.gaps.length = 0;
+                            // The quiet period is for the small steps only -- the ones the size
+                            // of a measurement error, which is the size that comes back. A step
+                            // bigger than any nudge could absorb is the room genuinely somewhere
+                            // else, and waiting it out would be 1.5 s of watching the wrong part
+                            // of the film to avoid a tug that a seek is going to cause anyway.
+                            if (Math.abs(stepMs) < seekableFrom()) this.lastCorrectionAt = now;
+                        }
+                    }
+                }
                 // And not a correction, which is why a nudge already in flight is left alone.
                 // Turning correction back on under one used to let a second nudge start while
                 // the first was still running, and the first one's timer would then put the
@@ -372,6 +437,7 @@ export class Follower {
                 // about a line that has just moved under it, and a step is not a slope.
                 this.restartTrail();
                 return;
+            }
             case 'Play':
                 this.clearScheduled();
                 this.reference = {
@@ -493,7 +559,7 @@ export class Follower {
      * bend is what the gap chooses and the time it takes is roughly fixed.
      */
     private nudge(entry: EntryId, gapMs: number): void {
-        this.clearCorrectionTimer();
+        this.clearCorrectionTimer(ENDED.replaced);
         const bend = bendFor(gapMs);
         const duration = Math.abs(gapMs / bend);
         const factor = 1 + bend;
@@ -505,7 +571,7 @@ export class Follower {
         this.correctionTimer = this.scheduler.setTimeout(() => {
             this.endNudge();
             this.resetRate(entry);
-            this.corrected();
+            this.corrected(ENDED.ranOut);
         }, duration);
     }
 
@@ -572,21 +638,21 @@ export class Follower {
 
     /** Stops a nudge where it stands, because the reason for it has gone. */
     private callOff(entry: EntryId): void {
-        this.clearCorrectionTimer();
+        this.clearCorrectionTimer(ENDED.calledOff);
         this.resetRate(entry);
         this.correcting = true;
     }
 
     /** Closes the gap the only other way there is, when the rate cannot reach it. */
     private jump(entry: EntryId, target: ContentTicks): void {
-        this.clearCorrectionTimer();
+        this.clearCorrectionTimer(ENDED.replaced);
         // Unlike a nudge, this one cannot be credited: where the player actually lands is mpv's
         // answer and not the follower's, so the trail starts again from here.
         this.restartTrail();
         void this.seekContent(entry, target);
         this.correcting = false;
         this.host.onCorrection('seek');
-        this.correctionTimer = this.scheduler.setTimeout(() => this.corrected(), CORRECTION.settleMs);
+        this.correctionTimer = this.scheduler.setTimeout(() => this.corrected(ENDED.landed), CORRECTION.settleMs);
     }
 
     /**
@@ -596,7 +662,7 @@ export class Follower {
      * The quiet window starts here rather than when the correction began, so a nudge that took
      * eight seconds is not followed instantly by another.
      */
-    private corrected(): void {
+    private corrected(why: string): void {
         this.endNudge();
         this.correctionTimer = null;
         this.nudging = false;
@@ -605,7 +671,7 @@ export class Follower {
         // The median window only: it is about a position the player has just left. The trail
         // survives, because what the nudge did to it is written down in the credit.
         this.gaps.length = 0;
-        this.host.onCorrection(NO_CORRECTION);
+        this.host.onCorrection(`${NO_CORRECTION} (${why})`);
     }
 
     /** The room changed this member's map: the base rate may have changed with it. */
@@ -673,7 +739,7 @@ export class Follower {
     }
 
     private enableCorrectionIn(ms: number): void {
-        this.clearCorrectionTimer();
+        this.clearCorrectionTimer(ENDED.overruled);
         this.correctionTimer = this.scheduler.setTimeout(() => {
             this.correctionTimer = null;
             this.correcting = true;
@@ -685,7 +751,7 @@ export class Follower {
             this.scheduler.clearTimeout(this.scheduled);
             this.scheduled = null;
         }
-        this.clearCorrectionTimer();
+        this.clearCorrectionTimer(ENDED.overruled);
         this.correcting = false;
         // The player is about to be put somewhere: what was measured about where it was is
         // not about where it will be.
@@ -693,7 +759,7 @@ export class Follower {
         if (this.reference) this.resetRate(this.reference.entry);
     }
 
-    private clearCorrectionTimer(): void {
+    private clearCorrectionTimer(why: string): void {
         if (this.correctionTimer !== null) {
             this.scheduler.clearTimeout(this.correctionTimer);
             this.correctionTimer = null;
@@ -701,7 +767,7 @@ export class Follower {
         if (this.nudging) {
             this.endNudge();
             this.nudging = false;
-            this.host.onCorrection(NO_CORRECTION);
+            this.host.onCorrection(`${NO_CORRECTION} (${why})`);
         }
     }
 

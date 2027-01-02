@@ -308,8 +308,8 @@ impl Playback {
 ///
 /// The four fields of `ClientFrame::Heartbeat` that are about the player, kept together
 /// because they are only meaningful together. `position` without `at` is a number with no
-/// moment attached, and a number with no moment attached is not a measurement: see
-/// [`Room::reanchor`], where taking them apart used to turn a slow link into drift.
+/// moment attached, and a number with no moment attached is not a measurement: re-anchoring
+/// the room is where taking the two apart used to turn a slow link into drift.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reading {
     /// Which entry the player was on.

@@ -60,6 +60,8 @@ export interface MemberInfo {
     readonly ToleranceMs: number;
     /** What they asked to put up with, if they asked. Null means the measurement decides. */
     readonly ManualToleranceMs: number | null;
+    /** Whether they asked for fluency over being in step: their player is never moved. */
+    readonly Smooth: boolean;
     readonly Buffering: boolean;
     readonly OnBattery: boolean;
     /** How far their playback sits from where the room said it should be; positive is ahead. */

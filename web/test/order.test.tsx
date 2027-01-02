@@ -34,6 +34,7 @@ const nothing: Actions = {
     claimCopy: () => {},
     nudge: () => {},
     setSlack: () => {},
+    setSmooth: () => undefined,
     leave: () => {},
 };
 
@@ -49,6 +50,7 @@ const person: MemberInfo = {
     OnBattery: false,
     DriftMs: 0,
     ManualToleranceMs: null,
+    Smooth: false,
 };
 
 const entry = (id: string, title: string): EntryInfo => ({

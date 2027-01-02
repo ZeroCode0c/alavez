@@ -42,7 +42,7 @@ use proto::room::{
     ChatLine, EntryInfo, Holder, LeaderInfo, MemberInfo, Playback as WirePlayback, RoomSnapshot,
 };
 use proto::{ContentTicks, LeaderChangeReason, TICKS_PER_MS};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::time::{Duration, Instant};
 
 /// The longest the room holds still for somebody who is filling their buffer.
@@ -343,6 +343,8 @@ pub struct Room {
     metrics: BTreeMap<MemberId, Metrics>,
     /// What each member asked to put up with, for the few who asked.
     manual_tolerance: BTreeMap<MemberId, i64>,
+    /// Who asked for fluency over being in step. Their agent moves nothing while it plays.
+    smooth: BTreeSet<MemberId>,
     buffering: BTreeMap<MemberId, bool>,
     /// The monotonic and wall clocks, paired once, so wire times can be derived from instants.
     clock: (Instant, WireTime),
@@ -363,6 +365,7 @@ impl Room {
             chat: VecDeque::new(),
             metrics: BTreeMap::new(),
             manual_tolerance: BTreeMap::new(),
+            smooth: BTreeSet::new(),
             buffering: BTreeMap::new(),
             clock: (now, wall),
         }
@@ -942,6 +945,26 @@ impl Room {
         effects
     }
 
+    /// Takes this member's choice of fluency over being in step.
+    ///
+    /// The room does nothing with it but carry it: the player it is about is on the member's own
+    /// machine and the agent there is what obeys. It is broadcast like the tolerance so that
+    /// everybody's row can say why one of them is allowed to drift -- a member nobody is
+    /// correcting and a member whose agent has stopped answering look the same otherwise.
+    pub fn set_smooth(&mut self, who: &MemberId, on: bool, now: Instant) -> Vec<Effect> {
+        if self.roster.get(who).is_none() {
+            return Vec::new();
+        }
+        if on {
+            self.smooth.insert(who.clone());
+        } else {
+            self.smooth.remove(who);
+        }
+        let mut effects: Vec<Effect> = self.member_changed(who).into_iter().collect();
+        effects.extend(self.settle(now));
+        effects
+    }
+
     /// How far a member may drift: what the line can manage, or what they asked for if it is more.
     fn tolerance_for(&self, who: &MemberId) -> f64 {
         let measured = tolerance_ms(self.metrics.get(who), DEFAULT_PING_MS);
@@ -1490,6 +1513,7 @@ impl Room {
                     rtt_ms: metrics.map_or(DEFAULT_PING_MS, |m| m.rtt_ms),
                     tolerance_ms: self.tolerance_for(id),
                     manual_tolerance_ms: self.manual_tolerance.get(id).copied(),
+                    smooth: self.smooth.contains(id),
                     buffering: self.buffering.get(id).copied().unwrap_or(false),
                     on_battery: metrics.is_some_and(|m| m.on_battery),
                     drift_ms: metrics.map_or(0.0, |m| m.drift_ms),

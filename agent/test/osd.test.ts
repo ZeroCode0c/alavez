@@ -20,6 +20,7 @@ const member = (over: Partial<MemberInfo> = {}): MemberInfo => ({
     Score: 118.5,
     RttMs: 28,
     ManualToleranceMs: null,
+    Smooth: false,
     ToleranceMs: 213,
     Buffering: false,
     OnBattery: false,

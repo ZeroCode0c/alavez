@@ -76,8 +76,10 @@ alavez-agent watch <room-url> [options]
 
 ### When fluency matters more than being in step
 
-`--smooth` gives up the one part of following a room that can move a picture which is already
-playing. The gap is still measured and still reported, so the room shows how far out this member
+**The switch for this is in the room**, beside your own tolerance slider: `--smooth` is only what
+to arrive asking for, and the room's answer is what the agent obeys from then on, so it can be
+turned on mid-film from the page. Either way it gives up the one part of following a room that can
+move a picture which is already playing. The gap is still measured and still reported, so the room shows how far out this member
 is; nothing is done about it. No speed change, no seek, however far out the room says it is.
 Everything the room *says* is still obeyed -- play, pause, seek, what to play, where to start --
 because that is somebody pressing a button, and a playlist that ignores those is broken.

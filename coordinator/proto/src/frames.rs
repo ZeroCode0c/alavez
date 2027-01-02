@@ -304,6 +304,20 @@ pub enum ClientFrame {
         /// What they asked to put up with, in milliseconds, or `None` for whatever is measured.
         ms: Option<i64>,
     },
+    /// Fluency over being in step: this member's player is never to be moved while it runs.
+    ///
+    /// Not a tolerance. A tolerance is a number about *how far out* is acceptable, and every
+    /// path that moves a player is still in place under it. This is the person in front of the
+    /// screen saying that the picture is not to be touched at all: no bend of the rate, no
+    /// seek, whatever the gap turns out to be. The room cannot know that this machine stutters
+    /// when the rate is touched, or that tonight nobody is comparing two screens side by side.
+    ///
+    /// The agent obeys it; the room carries it so that everybody can see a member who is not
+    /// being corrected, because a row that drifts for a reason should say so.
+    SetSmooth {
+        /// Whether the picture is to be left alone.
+        on: bool,
+    },
     /// The leader saying where it is. Once a second, and on every change of its own.
     Heartbeat {
         /// The election it believes is current.

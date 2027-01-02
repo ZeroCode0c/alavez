@@ -386,6 +386,7 @@ impl Task {
             ),
             ClientFrame::Report(metrics) => self.room.report(&who, metrics, now),
             ClientFrame::SetTolerance { ms } => self.room.set_tolerance(&who, ms, now),
+            ClientFrame::SetSmooth { on } => self.room.set_smooth(&who, on, now),
             ClientFrame::Buffering { .. } => self.room.buffering(&who, true, now),
             ClientFrame::Ready { .. } => self.room.buffering(&who, false, now),
             ClientFrame::Say { text } => self.room.say(&who, text, now),

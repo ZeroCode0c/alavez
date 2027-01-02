@@ -54,6 +54,14 @@ export interface Actions {
      * than your own measurement error is what makes a picture stutter.
      */
     readonly setSlack: (ms: number | null) => void;
+    /**
+     * Fluency over being in step, on your own machine: nothing moves your picture while it runs.
+     *
+     * Not a bigger tolerance. A tolerance is how far out is worth correcting; this is the answer
+     * that no correction is, which is the only setting that can promise a picture nothing will
+     * happen to. The room carries it so everybody can see whose row is drifting on purpose.
+     */
+    readonly setSmooth: (on: boolean) => void;
     /** Go, on purpose. Off the list at once. */
     readonly leave: () => void;
 }

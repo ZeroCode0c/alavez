@@ -118,6 +118,7 @@ const HAND_WRITTEN: Readonly<Record<string, ClientFrame>> = {
     SetTolerance: { Type: 'SetTolerance', Data: { Ms: 1_200 } },
     // The same frame saying "go back to the measurement", which is a null and not an absence.
     SetToleranceAutomatic: { Type: 'SetTolerance', Data: { Ms: null } },
+    SetSmooth: { Type: 'SetSmooth', Data: { On: true } },
     Heartbeat: {
         Type: 'Heartbeat',
         Data: {

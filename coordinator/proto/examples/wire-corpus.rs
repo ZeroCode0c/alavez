@@ -35,6 +35,7 @@ fn snapshot() -> RoomSnapshot {
                 rtt_ms: 28.0,
                 tolerance_ms: 213.0,
                 manual_tolerance_ms: None,
+                smooth: false,
                 buffering: false,
                 on_battery: false,
                 drift_ms: -12.0,
@@ -48,6 +49,7 @@ fn snapshot() -> RoomSnapshot {
                 rtt_ms: 96.0,
                 tolerance_ms: 1_200.0,
                 manual_tolerance_ms: Some(1_200),
+                smooth: true,
                 buffering: true,
                 on_battery: true,
                 drift_ms: 0.0,
@@ -315,6 +317,12 @@ fn main() {
     case(
         &mut out,
         "client",
+        "SetSmooth",
+        &ClientFrame::SetSmooth { on: true },
+    );
+    case(
+        &mut out,
+        "client",
         "Heartbeat",
         &ClientFrame::Heartbeat {
             epoch: Epoch(7),
@@ -425,6 +433,7 @@ fn main() {
                 rtt_ms: 96.0,
                 tolerance_ms: 400.0,
                 manual_tolerance_ms: None,
+                smooth: false,
                 buffering: true,
                 on_battery: true,
                 drift_ms: 0.0,

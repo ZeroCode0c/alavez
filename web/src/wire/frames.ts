@@ -99,6 +99,11 @@ export type ClientFrame =
           readonly Data: { readonly Ms: number | null };
       }
     | {
+          /** Fluency over being in step: this member's picture is never to be moved. */
+          readonly Type: 'SetSmooth';
+          readonly Data: { readonly On: boolean };
+      }
+    | {
           readonly Type: 'Heartbeat';
           readonly Data: {
               readonly Epoch: Epoch;

@@ -57,6 +57,10 @@ pub enum Holding {
 /// One member of a room.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "this is the wire's own shape: four independent facts about a member, each a flag               in the JSON a browser reads. The lint's advice is a state enum, and an enum here               would be a protocol that cannot say a member is buffering *and* on battery."
+)]
 pub struct MemberInfo {
     /// Who they are.
     pub id: MemberId,
@@ -76,6 +80,10 @@ pub struct MemberInfo {
     pub tolerance_ms: f64,
     /// What they asked to put up with, if they asked. `None` means the measurement decides.
     pub manual_tolerance_ms: Option<i64>,
+    /// Whether they asked for fluency over being in step: their player is never moved while it
+    /// runs. Shown to everybody, because a member who will not be corrected is a member whose
+    /// row should say why it drifts.
+    pub smooth: bool,
     /// Whether they are filling their buffer right now.
     pub buffering: bool,
     /// Whether they are on battery, which costs them a little in the score.

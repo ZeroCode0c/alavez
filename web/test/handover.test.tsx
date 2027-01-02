@@ -55,6 +55,7 @@ const nothing: Actions = {
     claimCopy: () => {},
     nudge: () => {},
     setSlack: () => {},
+    setSmooth: () => undefined,
     leave: () => {},
 };
 
@@ -71,6 +72,7 @@ const alone: readonly MemberInfo[] = [
         OnBattery: false,
         DriftMs: 0,
         ManualToleranceMs: null,
+        Smooth: false,
     },
 ];
 

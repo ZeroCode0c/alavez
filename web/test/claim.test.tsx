@@ -35,6 +35,7 @@ const nothing: Actions = {
     claimCopy: () => {},
     nudge: () => {},
     setSlack: () => {},
+    setSmooth: () => undefined,
     leave: () => {},
 };
 
@@ -62,6 +63,7 @@ const person = (id: MemberId, name: string): MemberInfo => ({
     OnBattery: false,
     DriftMs: 0,
     ManualToleranceMs: null,
+    Smooth: false,
 });
 
 const people: readonly MemberInfo[] = [person(me, 'Me'), person(them, 'Them')];

@@ -974,6 +974,48 @@ input:focus-visible {
     white-space: nowrap;
 }
 
+/*
+ * The smooth switch, first on the row because it decides whether the rest of the row means
+ * anything: with it on, no gap is worth a correction and the slider beside it is about nothing.
+ */
+.smooth {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.smooth__box {
+    margin: 0;
+    cursor: pointer;
+    accent-color: var(--accent, currentColor);
+}
+
+.smooth__label {
+    font-size: 11px;
+    color: var(--ink-faint);
+}
+
+.smooth__state {
+    font-size: 11px;
+    color: var(--ink-faint);
+}
+
+.smooth__state--on {
+    color: var(--ink);
+}
+
+/* The slider, while nothing it says can happen. Visible, because what you chose comes back. */
+.slack__label--moot,
+.slack__slider:disabled {
+    opacity: 0.45;
+}
+
+.slack__slider:disabled {
+    cursor: not-allowed;
+}
+
 .chat {
     flex: 1 1 auto;
     display: flex;

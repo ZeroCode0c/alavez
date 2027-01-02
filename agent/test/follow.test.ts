@@ -864,3 +864,33 @@ test('every move of the picture says where from, where to and who asked', () => 
     assert.ok(move.toMs > move.fromMs, 'forwards, because this player was behind');
     assert.ok(Math.abs(move.toMs - move.fromMs - 2_500) < 50, `${move.fromMs} -> ${move.toMs}`);
 });
+
+test('smoothness is the room’s word, so it can be turned on mid-film from the page', () => {
+    // The switch lives in the room and the agent reads it off its own member row. That is the
+    // whole point of it being there: somebody whose picture is jumping is watching a film right
+    // now, with mpv already running, and what they want is to click something -- not to stop the
+    // film, find a terminal and start the agent again with a flag.
+    const h = harness();
+    h.tolerance = 200;
+    void h.follower.apply({
+        Command: 'Sync',
+        Entry: 'e1',
+        Position: contentTicks(10_000 * TICKS_PER_MS),
+        At: 6000,
+    });
+    h.player.playing = true;
+    h.tick(2000);
+    h.player.position = localTicks((12_000 - 2_500) * TICKS_PER_MS);
+
+    // Being corrected, as a room ordinarily does.
+    measure(h);
+    assert.equal(h.moves.length, 1, 'a gap this big is a seek while corrections are on');
+
+    // Turned on from the page, between one frame and the next.
+    h.smooth = true;
+    h.player.position = localTicks((12_000 - 2_500) * TICKS_PER_MS);
+    h.tick(CORRECTION.settleMs + 100);
+    measure(h);
+    assert.equal(h.moves.length, 1, 'and nothing has moved since');
+    assert.equal(h.player.rate, 1);
+});

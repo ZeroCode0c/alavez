@@ -662,6 +662,7 @@ export class StubRoom {
             Presence: this.isHere(member) ? 'Here' : 'Abandoned',
             DriftMs: member.driftMs,
             ManualToleranceMs: member.manualToleranceMs,
+            Smooth: false,
             HasAgent: member.agent !== null,
             Score: member.score,
             RttMs: member.rttMs,

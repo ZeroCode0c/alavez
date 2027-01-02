@@ -659,6 +659,43 @@ async fn everybody_is_told_to_play_and_the_room_keeps_saying_where_it_is() {
     }
 }
 
+/// Fluency over being in step, set from the page and carried to everybody.
+///
+/// The switch has to be in the room and not on a command line: nobody opens a terminal to stop
+/// their picture jumping, and the person who wants it is watching a film right now with mpv
+/// already running. The room does nothing with it -- the player it is about is on that member's
+/// own machine, and their agent is what obeys -- but it carries it, because a member nobody is
+/// correcting drifts on purpose and a row that drifts on purpose should say so. Otherwise it
+/// reads exactly like an agent that has stopped answering.
+#[tokio::test]
+async fn asking_for_fluency_over_being_in_step_reaches_the_room_and_comes_back_to_everybody() {
+    let address = coordinator().await;
+    let token = make_room(address).await;
+    let (mut room, _agent, me) = member(address, &token).await;
+    let (mut other, _their_agent, _) = member(address, &token).await;
+
+    say(&mut room, &ClientFrame::SetSmooth { on: true }).await;
+
+    let seen = until(&mut other, |frame| match frame {
+        ServerFrame::MemberChanged { member } if member.id == me => Some(member.smooth),
+        _ => None,
+    })
+    .await;
+    assert!(
+        seen,
+        "everybody's room should hear that this member is left alone"
+    );
+
+    // And off again, because somebody who turns it on for one film turns it off for the next.
+    say(&mut room, &ClientFrame::SetSmooth { on: false }).await;
+    let off = until(&mut other, |frame| match frame {
+        ServerFrame::MemberChanged { member } if member.id == me => Some(member.smooth),
+        _ => None,
+    })
+    .await;
+    assert!(!off, "it outlived being turned off");
+}
+
 #[tokio::test]
 async fn what_somebody_will_put_up_with_reaches_the_room_and_comes_back_to_everybody() {
     let address = coordinator().await;

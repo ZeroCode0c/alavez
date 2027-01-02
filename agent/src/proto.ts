@@ -69,6 +69,8 @@ export interface MemberInfo {
     ToleranceMs: number;
     /** What they asked to put up with, if they asked; null leaves it to the measurement. */
     ManualToleranceMs: number | null;
+    /** Whether this member asked for fluency over being in step: their player is never moved. */
+    Smooth: boolean;
     Buffering: boolean;
     OnBattery: boolean;
     /** Their own measurement of how far they are from where the room said, relayed. */
@@ -213,6 +215,7 @@ export type ClientFrame =
       }
     | { Type: 'SetManualOffset'; Data: { Entry: EntryId; Offset: ContentTicks } }
     | { Type: 'SetTolerance'; Data: { Ms: number | null } }
+    | { Type: 'SetSmooth'; Data: { On: boolean } }
     | {
           Type: 'Heartbeat';
           Data: {
@@ -374,6 +377,7 @@ function memberInfo(v: unknown, path: string): MemberInfo {
         RttMs: num(o.RttMs, `${path}.RttMs`),
         ToleranceMs: num(o.ToleranceMs, `${path}.ToleranceMs`),
         ManualToleranceMs: nullable(o.ManualToleranceMs, `${path}.ManualToleranceMs`, int),
+        Smooth: bool(o.Smooth, `${path}.Smooth`),
         Buffering: bool(o.Buffering, `${path}.Buffering`),
         OnBattery: bool(o.OnBattery, `${path}.OnBattery`),
         DriftMs: num(o.DriftMs, `${path}.DriftMs`),
@@ -687,6 +691,13 @@ export function decodeClientFrame(text: string): ClientFrame {
             return {
                 Type: 'SetTolerance',
                 Data: { Ms: nullable(data.Ms, '.Data.Ms', int) },
+            };
+        }
+        case 'SetSmooth': {
+            const data = d();
+            return {
+                Type: 'SetSmooth',
+                Data: { On: bool(data.On, '.Data.On') },
             };
         }
         case 'Heartbeat': {

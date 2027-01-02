@@ -14,6 +14,12 @@
  * dragged below what the line can manage comes back to it, which is the rule saying itself.
  *
  * Sent on release, like the shift: the room hears one number, not the hundred on the way past.
+ *
+ * Beside it, the same question taken to its limit: **smooth**, which is not a bigger number but
+ * the other answer. A tolerance says how far out is worth a correction; smooth says no correction
+ * is, ever, because a picture that jumps is worse than a picture that is late for the whole class
+ * of watching where nobody is comparing two screens side by side. It belongs here, under the same
+ * thumb, because somebody dragging the slider to the end is already asking for it.
  */
 
 import { useState } from 'preact/hooks';
@@ -27,6 +33,9 @@ export interface SlackProps {
     readonly speaker: Speaker;
     /** Whole milliseconds, or null to hand it back to the measurement. */
     readonly onSlack: (ms: number | null) => void;
+    /** Whether this member's picture is left alone entirely. */
+    readonly smooth: boolean;
+    readonly onSmooth: (on: boolean) => void;
 }
 
 /** The least the slider offers: the room's own floor, from `score.rs`. */
@@ -44,7 +53,7 @@ export const slackText = (ms: number, t: Speaker['t']): string =>
         ? t('member.slackMs', { ms: String(Math.round(ms)) })
         : t('member.slackS', { s: (Math.round(ms / 100) / 10).toLocaleString() });
 
-export const Slack = ({ toleranceMs, askedMs, speaker, onSlack }: SlackProps) => {
+export const Slack = ({ toleranceMs, askedMs, speaker, onSlack, smooth, onSmooth }: SlackProps) => {
     const { t } = speaker;
     const set = Math.round(toleranceMs);
 
@@ -58,7 +67,27 @@ export const Slack = ({ toleranceMs, askedMs, speaker, onSlack }: SlackProps) =>
 
     return (
         <div class="member__slack">
-            <span class="slack__label">{t('member.slackLabel')}</span>
+            <label class="smooth" title={t('member.smoothWhy')}>
+                <input
+                    type="checkbox"
+                    class="smooth__box"
+                    checked={smooth}
+                    aria-label={t('member.smoothToggle')}
+                    onChange={(event) => onSmooth(event.currentTarget.checked)}
+                />
+                <span class="smooth__label">{t('member.smoothLabel')}</span>
+                <span class={`smooth__state${smooth ? ' smooth__state--on' : ''}`}>
+                    {t(smooth ? 'member.smoothOn' : 'member.smoothOff')}
+                </span>
+            </label>
+            {/*
+             * The slider is about how big a gap is worth a correction, so with corrections off
+             * it is about nothing. Left visible and disabled rather than removed: what you chose
+             * is still what comes back when you turn corrections on again.
+             */}
+            <span class={`slack__label${smooth ? ' slack__label--moot' : ''}`}>
+                {t('member.slackLabel')}
+            </span>
             <input
                 type="range"
                 class="slack__slider"
@@ -66,6 +95,7 @@ export const Slack = ({ toleranceMs, askedMs, speaker, onSlack }: SlackProps) =>
                 max={MOST_MS}
                 step={STEP_MS}
                 value={Math.min(MOST_MS, Math.max(LEAST_MS, shown))}
+                disabled={smooth}
                 aria-label={t('member.slackSlider')}
                 aria-valuetext={reading}
                 onInput={(event) => setDraft({ against: set, ms: Number(event.currentTarget.value) })}

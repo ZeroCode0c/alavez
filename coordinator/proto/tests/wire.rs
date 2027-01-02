@@ -141,6 +141,7 @@ fn a_snapshot_round_trips_whole() {
             rtt_ms: 28.0,
             tolerance_ms: 1_200.0,
             manual_tolerance_ms: Some(1_200),
+            smooth: true,
             buffering: false,
             on_battery: true,
             drift_ms: -12.0,

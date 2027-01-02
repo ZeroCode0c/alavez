@@ -269,6 +269,16 @@
   {
     "json": {
       "Data": {
+        "On": true
+      },
+      "Type": "SetSmooth"
+    },
+    "kind": "client",
+    "name": "SetSmooth"
+  },
+  {
+    "json": {
+      "Data": {
         "At": 1767000000000,
         "Entry": "e1",
         "Epoch": 7,
@@ -413,6 +423,7 @@
               "Presence": "Here",
               "RttMs": 28.0,
               "Score": 118.5,
+              "Smooth": false,
               "ToleranceMs": 213.0
             },
             {
@@ -426,6 +437,7 @@
               "Presence": "Abandoned",
               "RttMs": 96.0,
               "Score": 71.25,
+              "Smooth": true,
               "ToleranceMs": 1200.0
             }
           ],
@@ -529,6 +541,7 @@
               "Presence": "Here",
               "RttMs": 28.0,
               "Score": 118.5,
+              "Smooth": false,
               "ToleranceMs": 213.0
             },
             {
@@ -542,6 +555,7 @@
               "Presence": "Abandoned",
               "RttMs": 96.0,
               "Score": 71.25,
+              "Smooth": true,
               "ToleranceMs": 1200.0
             }
           ],
@@ -621,6 +635,7 @@
           "Presence": "Abandoned",
           "RttMs": 96.0,
           "Score": 71.25,
+          "Smooth": false,
           "ToleranceMs": 400.0
         }
       },

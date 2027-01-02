@@ -89,6 +89,7 @@ interface Member {
     toleranceMs: number;
     /** What they asked to put up with, if they asked; the real coordinator clamps it. */
     manualToleranceMs: number | null;
+    smooth: boolean;
 }
 
 interface Entry {
@@ -185,6 +186,7 @@ export async function startStub(options: StubOptions = {}): Promise<Stub> {
         RttMs: member.rttMs,
         ToleranceMs: Math.max(member.toleranceMs, member.manualToleranceMs ?? 0),
         ManualToleranceMs: member.manualToleranceMs,
+        Smooth: member.smooth,
         Buffering: member.buffering,
         OnBattery: member.onBattery,
         DriftMs: member.driftMs,
@@ -592,6 +594,11 @@ export async function startStub(options: StubOptions = {}): Promise<Stub> {
                 broadcast({ Type: 'MemberChanged', Data: { Member: memberInfo(member) } });
                 return;
             }
+            case 'SetSmooth': {
+                member.smooth = frame.Data.On;
+                broadcast({ Type: 'MemberChanged', Data: { Member: memberInfo(member) } });
+                return;
+            }
             case 'Report':
                 member.rttMs = frame.Data.RttMs;
                 member.jitterMs = frame.Data.JitterMs;
@@ -664,6 +671,7 @@ export async function startStub(options: StubOptions = {}): Promise<Stub> {
                     driftMs: 0,
                     toleranceMs: 250,
                     manualToleranceMs: null,
+                    smooth: false,
                 };
                 if (!revived) {
                     members.set(member.id, member);

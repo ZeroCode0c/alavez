@@ -208,7 +208,10 @@ export class Agent {
             onStopped: () => {
                 void this.deps.player?.unload();
             },
-            smooth: () => this.deps.smooth ?? false,
+            // The room's word, because the switch is in the room: the person watching can turn
+            // it on from the page with mpv already running, and that is the whole point of it
+            // living there. `--smooth` only says what to arrive asking for.
+            smooth: () => this.myInfo()?.Smooth ?? this.deps.smooth ?? false,
             onBehind: ms => this.noteBehind(ms),
             onMoved: (fromMs, toMs, why) => {
                 this.deps.logger.debug(
@@ -371,6 +374,13 @@ export class Agent {
                 this.applySnapshot(frame.Data.Snapshot);
                 void this.deps.onIdentified?.(frame.Data.Snapshot.Room, frame.Data.Member);
                 if (first) this.deps.notify(t('agent.connected', { name: this.deps.name }));
+                // `--smooth` on the command line is a wish to arrive with it on, and the room is
+                // where it is kept -- so it is said once, on arrival, and from then on the room's
+                // answer is the one that counts. Only when asking for it: a terminal that said
+                // nothing must not turn off what somebody set from the page last night.
+                if (this.deps.smooth && this.myInfo()?.Smooth === false) {
+                    this.deps.connection.send({ Type: 'SetSmooth', Data: { On: true } });
+                }
                 this.startTimers();
                 return;
             }

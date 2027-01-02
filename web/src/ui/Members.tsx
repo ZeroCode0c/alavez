@@ -68,6 +68,15 @@ export const Members = ({ snapshot, me, current, speaker, actions }: MembersProp
                                 {member.OnBattery && member.Presence === 'Here'
                                     ? ` · ${t('member.onBattery')}`
                                     : ''}
+                                {/*
+                                 * Said on everybody's row, not just your own. A member who will
+                                 * not be corrected drifts on purpose, and a row that drifts for
+                                 * a reason should say so -- otherwise it reads exactly like an
+                                 * agent that has stopped answering.
+                                 */}
+                                {member.Smooth && member.Presence === 'Here'
+                                    ? ` · ${t('member.smooth')}`
+                                    : ''}
                             </span>
                         </span>
                         <span class="member__ping">
@@ -86,6 +95,8 @@ export const Members = ({ snapshot, me, current, speaker, actions }: MembersProp
                                 askedMs={member.ManualToleranceMs}
                                 speaker={speaker}
                                 onSlack={actions.setSlack}
+                                smooth={member.Smooth}
+                                onSmooth={actions.setSmooth}
                             />
                         ) : null}
                     </div>

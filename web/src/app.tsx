@@ -93,6 +93,9 @@ export const App = ({ token }: AppProps) => {
             // Yours, for your machine. The coordinator bounds it and keeps the larger of it and
             // what your line measures, so this can buy comfort and cannot sell accuracy.
             setSlack: (ms: number | null) => link.send({ Type: 'SetTolerance', Data: { Ms: ms } }),
+            // Yours, for your machine, and the room only carries it: the player it is about is
+            // on the other side of your own agent, which is what obeys it.
+            setSmooth: (on: boolean) => link.send({ Type: 'SetSmooth', Data: { On: on } }),
             leave: () => link.leave(),
         }),
         [link, speaker],

@@ -35,6 +35,7 @@ const nothing: Actions = {
     claimCopy: () => {},
     nudge: () => {},
     setSlack: () => {},
+    setSmooth: () => undefined,
     leave: () => {},
 };
 
@@ -171,9 +172,12 @@ describe('the room on the page', () => {
     it('has exactly one text field for typing into, and it is the chat', () => {
         // The only text field in the whole interface is the chat box, unless the room is
         // asking who you are. The shift sliders are inputs too and are not fields: there is
-        // nothing to type into one, and nothing it could be typed wrong in.
+        // nothing to type into one, and nothing it could be typed wrong in. Nor is the smooth
+        // box, for the same reason -- a checkbox has two states and no way to mean a third.
         const page = draw(arrive());
-        const fields = [...page.querySelectorAll('input')].filter((i) => i.type !== 'range');
+        const fields = [...page.querySelectorAll('input')].filter(
+            (i) => i.type !== 'range' && i.type !== 'checkbox',
+        );
         expect(fields).toHaveLength(1);
         expect(fields[0]?.id).toBe('chat-field');
     });
@@ -254,6 +258,8 @@ describe('how much drift you will put up with', () => {
                 askedMs={null}
                 speaker={speakerFor('en')}
                 onSlack={(ms) => asked.push(ms)}
+                smooth={false}
+                onSmooth={() => undefined}
             />,
             host2,
         );
@@ -263,6 +269,62 @@ describe('how much drift you will put up with', () => {
         expect(asked, 'the room heard about a notch on the way past').toEqual([]);
         slider.dispatchEvent(new Event('change', { bubbles: true }));
         expect(asked).toEqual([1_200]);
+        host2.remove();
+    });
+
+    /**
+     * The switch that has to be on the page.
+     *
+     * Nobody opens a terminal to stop their picture from jumping -- the person who wants this is
+     * watching a film right now, with mpv already running, and what they want is to click
+     * something. It lives beside the slider because it is the same question taken to its limit:
+     * the slider says how far out is worth a correction, this says that none is.
+     */
+    it('offers turning corrections off entirely, beside the slider', () => {
+        const asked: boolean[] = [];
+        const host2 = document.createElement('div');
+        document.body.append(host2);
+        render(
+            <Slack
+                toleranceMs={267}
+                askedMs={null}
+                speaker={speakerFor('en')}
+                onSlack={() => undefined}
+                smooth={false}
+                onSmooth={(on) => asked.push(on)}
+            />,
+            host2,
+        );
+        const box = host2.querySelector('input[type="checkbox"]') as HTMLInputElement;
+        expect(box).not.toBeNull();
+        expect(box.checked).toBe(false);
+        expect(host2.textContent ?? '').toContain('corrected when it drifts');
+
+        box.checked = true;
+        box.dispatchEvent(new Event('change', { bubbles: true }));
+        expect(asked, 'one click, one frame').toEqual([true]);
+        host2.remove();
+    });
+
+    it('leaves the slider visible but moot while nothing it says can happen', () => {
+        // Not removed: what you chose is what comes back when you turn corrections on again.
+        const host2 = document.createElement('div');
+        document.body.append(host2);
+        render(
+            <Slack
+                toleranceMs={1_200}
+                askedMs={1_200}
+                speaker={speakerFor('en')}
+                onSlack={() => undefined}
+                smooth
+                onSmooth={() => undefined}
+            />,
+            host2,
+        );
+        const slider = host2.querySelector('input[type="range"]') as HTMLInputElement;
+        expect(slider.disabled).toBe(true);
+        expect(slider.value).toBe('1200');
+        expect(host2.textContent ?? '').toContain('nothing touches it');
         host2.remove();
     });
 

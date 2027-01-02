@@ -44,11 +44,15 @@ interface Harness {
     readonly drifts: number[];
     /** Every step a `Sync` made in the reference, in milliseconds. */
     readonly steps: number[];
+    /** Every time the player was moved, and by what. */
+    readonly moves: Array<{ fromMs: number; toMs: number; why: string }>;
     readonly landed: Array<{ entry: string; position: ContentTicks }>;
     stopped: boolean;
     map: SourceMap;
     tolerance: number;
     leader: boolean;
+    /** Fluency over obedience. */
+    smooth: boolean;
 }
 
 function harness(): Harness {
@@ -79,12 +83,14 @@ function harness(): Harness {
     const corrections: string[] = [];
     const drifts: number[] = [];
     const steps: number[] = [];
+    const moves: Array<{ fromMs: number; toMs: number; why: string }> = [];
     const landed: Array<{ entry: string; position: ContentTicks }> = [];
     const state = {
         map: { Scale: 1, Offset: contentTicks(0) } as SourceMap,
         tolerance: 0,
         leader: false,
         stopped: false,
+        smooth: false,
     };
 
     const host: FollowHost = {
@@ -99,6 +105,8 @@ function harness(): Harness {
         onBehind: ms => drifts.push(ms),
         onCorrection: what => corrections.push(what),
         onResync: stepMs => steps.push(stepMs),
+        onMoved: (fromMs, toMs, why) => moves.push({ fromMs, toMs, why }),
+        smooth: () => state.smooth,
     };
 
     const follower = new Follower({
@@ -144,6 +152,7 @@ function harness(): Harness {
         corrections,
         drifts,
         steps,
+        moves,
         landed,
         get stopped() {
             return state.stopped;
@@ -168,6 +177,12 @@ function harness(): Harness {
         },
         set leader(v: boolean) {
             state.leader = v;
+        },
+        get smooth() {
+            return state.smooth;
+        },
+        set smooth(v: boolean) {
+            state.smooth = v;
         },
         tick(ms) {
             clock += ms;
@@ -763,4 +778,89 @@ test('a step in the room’s clock is not a gap, and is not corrected as one', (
     for (let i = 0; i < 4; i++) h.follower.tick();
     assert.deepEqual(h.corrections, [], 'the step was not mistaken for a gap');
     assert.equal(h.player.rate, 1, 'and the rate was never touched');
+});
+
+/**
+ * Fluency over obedience, which is a choice only the person in front of the screen can make.
+ *
+ * A room cannot know that this machine stutters when the rate is touched, or that tonight
+ * nobody minds being a third of a second off. What it *can* do, on a bad line, is work out a
+ * position that disagrees with this player's by more than it allows, and then the agent moves
+ * the picture -- and a picture that jumps is worse than a picture that is late, for the whole
+ * class of watching where nobody is comparing two screens side by side.
+ *
+ * With `--smooth` the gap is still measured and still reported to the room, so everybody else
+ * can see how far out this member is. Nothing is done about it.
+ */
+test('--smooth measures the gap, reports it, and never touches the player', () => {
+    const h = harness();
+    h.smooth = true;
+    h.tolerance = 200;
+    void h.follower.apply({
+        Command: 'Sync',
+        Entry: 'e1',
+        Position: contentTicks(10_000 * TICKS_PER_MS),
+        At: 6000,
+    });
+    h.player.playing = true;
+    h.tick(2000);
+
+    // Two and a half seconds out: past the tolerance, past what a nudge could absorb, and in
+    // the ordinary way of things a seek -- the loudest thing the agent can do to a picture.
+    h.player.position = localTicks((12_000 - 2_500) * TICKS_PER_MS);
+    measure(h);
+
+    assert.deepEqual(h.corrections, [], 'nothing was corrected');
+    assert.deepEqual(h.moves, [], 'and the player was never moved');
+    assert.equal(h.player.rate, 1, 'nor its rate touched');
+    assert.equal(h.player.seeks.length, 0);
+    assert.ok(h.drifts.length > 0, 'but the gap is measured');
+    assert.ok(
+        (h.follower.behindMs ?? 0) > 2_000,
+        'and reported, so the room can show how far out this member is',
+    );
+});
+
+test('--smooth still obeys what the room says, including a seek', async () => {
+    // The distinction the flag rests on: the room *saying* seek is somebody pressing a button,
+    // and a playlist where that is ignored is broken. What is given up is only the agent's own
+    // arithmetic about where this player ought to be.
+    const h = harness();
+    h.smooth = true;
+    await h.follower.apply({
+        Command: 'Seek',
+        Entry: 'e1',
+        Position: contentTicks(500_000 * TICKS_PER_MS),
+        At: 6000,
+    });
+    h.tick(1000);
+    await settle();
+    await settle();
+    assert.equal(h.player.seeks.length, 1, 'the room said seek, so it seeked');
+    assert.deepEqual(
+        h.moves.map(m => m.why),
+        ['the room said Seek'],
+        'and said who had moved the picture',
+    );
+});
+
+test('every move of the picture says where from, where to and who asked', () => {
+    const h = harness();
+    h.tolerance = 200;
+    void h.follower.apply({
+        Command: 'Sync',
+        Entry: 'e1',
+        Position: contentTicks(10_000 * TICKS_PER_MS),
+        At: 6000,
+    });
+    h.player.playing = true;
+    h.tick(2000);
+    h.player.position = localTicks((12_000 - 2_500) * TICKS_PER_MS);
+    measure(h);
+
+    const move = h.moves.at(-1);
+    assert.ok(move, 'a seek this big is a move and must be announced');
+    assert.equal(move.why, 'the gap was too big for the rate to absorb');
+    assert.ok(move.toMs > move.fromMs, 'forwards, because this player was behind');
+    assert.ok(Math.abs(move.toMs - move.fromMs - 2_500) < 50, `${move.fromMs} -> ${move.toMs}`);
 });

@@ -70,7 +70,21 @@ alavez-agent watch <room-url> [options]
   --verbose         say what is happening on the terminal as well
   --log-file <path> write the run somewhere other than the usual place
   --no-log          do not write the run down at all
+  --smooth          never move this player once it is running
 ```
+
+### When fluency matters more than being in step
+
+`--smooth` gives up the one part of following a room that can move a picture which is already
+playing. The gap is still measured and still reported, so the room shows how far out this member
+is; nothing is done about it. No speed change, no seek, however far out the room says it is.
+Everything the room *says* is still obeyed -- play, pause, seek, what to play, where to start --
+because that is somebody pressing a button, and a playlist that ignores those is broken.
+
+It is not the same as a huge tolerance. A tolerance is a number the room keeps, which it may
+raise on your behalf from what your line measures; this is the person in front of the screen
+saying that nothing touches this player. Watching alone in front of one screen, or in a house
+where nobody is comparing two pictures side by side, it is the setting that makes sense.
 
 ### What it writes down
 

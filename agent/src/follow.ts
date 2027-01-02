@@ -231,7 +231,31 @@ export interface FollowHost {
      * clock is being re-anchored every few seconds is indistinguishable from a player that
      * cannot hold a position -- the gap series looks the same from here either way.
      */
+    /**
+     * Whether this machine has asked for smoothness over obedience.
+     *
+     * With this on, the gap is still measured, still reported and still shown to the room --
+     * and then nothing whatever is done about it while the player is running. No bend, no seek,
+     * no matter how far out it gets. The room's commands are still obeyed: play, pause, seek,
+     * a change of entry, the position to start at. What is given up is *staying* at the
+     * announced position, which is the only part of following a room that can ever move a
+     * picture that is already playing.
+     *
+     * Not the same as a huge tolerance. A tolerance is a number the room keeps and may raise of
+     * its own accord on your behalf, and it still leaves every other path that moves the player
+     * in place. This is the person in front of the screen saying: nothing touches this.
+     */
+    smooth(): boolean;
     onResync(stepMs: number): void;
+    /**
+     * Called whenever the player is *moved*: the one thing a person sees as the picture jumping.
+     *
+     * Every seek in here goes through one function so that every one of them is announced.
+     * Before this, only a correction said anything, and a seek the room asked for went by in
+     * silence -- so a log could show a player that had plainly jumped backwards with nothing in
+     * it to say who had moved it, which is the one question worth answering about a jump.
+     */
+    onMoved(fromMs: number, toMs: number, why: string): void;
     /** Called with how far behind this member is, in milliseconds; negative is ahead. */
     onBehind(ms: number): void;
     /** What the follower is doing about the gap, for the OSD. */
@@ -272,6 +296,14 @@ export const NO_CORRECTION = 'none';
  * is the loop working, the second is the loop being overruled by something that moved the
  * player. Telling them apart in a log is the difference between "it corrected" and "it lurched".
  */
+/** Who moved the player. There are only these, and each one is somebody else's decision. */
+export const MOVED = {
+    seeked: 'the room said Seek',
+    paused: 'the room said Pause',
+    starting: 'playback is starting here',
+    corrected: 'the gap was too big for the rate to absorb',
+} as const;
+
 export const ENDED = {
     ranOut: 'ran its course',
     calledOff: 'called off, the gap is not the kind a nudge can close',
@@ -457,7 +489,7 @@ export class Follower {
                     running: false,
                 };
                 await this.player.pause();
-                await this.seekContent(command.Entry, command.Position);
+                await this.seekContent(command.Entry, command.Position, MOVED.paused);
                 return;
             case 'Seek':
                 this.clearScheduled();
@@ -469,7 +501,7 @@ export class Follower {
                 };
                 this.at(command.At, async () => {
                     await this.player.pause();
-                    await this.seekContent(command.Entry, command.Position);
+                    await this.seekContent(command.Entry, command.Position, MOVED.seeked);
                     this.host.onLanded(command.Entry, command.Position);
                 });
                 return;
@@ -525,6 +557,14 @@ export class Follower {
                 this.trail.push({ at: now, gapMs: gapMs + this.credited });
                 this.learnTrim(reference.entry, now);
             }
+        }
+
+        // Smoothness over obedience, if that is what this machine asked for: measured, reported,
+        // and left alone. Above this line is measurement, below it is the only code in the agent
+        // that moves a player which is already playing.
+        if (this.host.smooth()) {
+            if (this.nudging) this.callOff(reference.entry);
+            return;
         }
 
         // Measured every time, acted on rarely: everything below this line is about whether
@@ -649,7 +689,7 @@ export class Follower {
         // Unlike a nudge, this one cannot be credited: where the player actually lands is mpv's
         // answer and not the follower's, so the trail starts again from here.
         this.restartTrail();
-        void this.seekContent(entry, target);
+        void this.seekContent(entry, target, MOVED.corrected);
         this.correcting = false;
         this.host.onCorrection('seek');
         this.correctionTimer = this.scheduler.setTimeout(() => this.corrected(ENDED.landed), CORRECTION.settleMs);
@@ -708,7 +748,7 @@ export class Follower {
         if (whenLocal > now) {
             // Get to the position first, so that starting is only an unpause.
             const gapMs = Math.abs(this.contentPosition(entry) - position) / TICKS_PER_MS;
-            if (gapMs > CORRECTION.minSeekMs) void this.seekContent(entry, position);
+            if (gapMs > CORRECTION.minSeekMs) void this.seekContent(entry, position, MOVED.starting);
             this.scheduled = this.scheduler.setTimeout(() => {
                 this.scheduled = null;
                 void this.player.play();
@@ -720,7 +760,7 @@ export class Follower {
         void (async () => {
             await this.player.play();
             const target = this.referencePosition();
-            if (target !== null) await this.seekContent(entry, target);
+            if (target !== null) await this.seekContent(entry, target, MOVED.starting);
         })();
         this.enableCorrectionIn(CORRECTION.settleMs);
     }
@@ -789,8 +829,10 @@ export class Follower {
         this.player.setRate(rate);
     }
 
-    private async seekContent(entry: EntryId, position: ContentTicks): Promise<void> {
+    private async seekContent(entry: EntryId, position: ContentTicks, why: string): Promise<void> {
         const local = toLocal(this.host.mapFor(entry), position);
-        await this.player.seek(local < 0 ? localTicks(0) : local);
+        const to = local < 0 ? localTicks(0) : local;
+        this.host.onMoved(this.player.getPosition() / TICKS_PER_MS, to / TICKS_PER_MS, why);
+        await this.player.seek(to);
     }
 }

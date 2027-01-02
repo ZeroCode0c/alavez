@@ -6,6 +6,24 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **`--smooth`: fluency over being in step, for the person in front of the screen.** Nothing
+  moves this player once it is running -- no bend, no seek, however far out the room says it is.
+  The gap is still measured and still reported, so the room shows how far out this member is, and
+  everything the room *says* is still obeyed: play, pause, seek, what to play, where to start.
+  What is given up is the only part of following a room that can move a picture which is already
+  playing. It is not a big tolerance: a tolerance is a number the room keeps and may raise on
+  your behalf, and it leaves every other path that moves the player in place. A room cannot know
+  that this machine stutters when the rate is touched, or that tonight nobody minds sitting a
+  third of a second off; the person watching can.
+- **Every move of the picture now says who asked for it.** All five seeks in the follower go
+  through one function, and it announces where from, where to and why -- `the player was moved
+  -348 ms (the room said Seek): 61.20s -> 60.85s`. Only a correction used to say anything, so a
+  log could show a player that had plainly jumped with nothing in it to name who had moved it,
+  which is the one question worth asking about a jump. Every command the room gives is written
+  down as it arrives for the same reason: four of the five can move a picture.
+
 ### Fixed
 
 - **A socket test no longer fails a NixOS build on a machine that is busy.** Waiting for a room to

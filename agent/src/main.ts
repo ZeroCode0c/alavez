@@ -178,6 +178,7 @@ async function watch(
         knownMember: args.member ?? link.member ?? memberFor(config, link.token),
         baseUrl: link.baseUrl,
         logger,
+        smooth: args.smooth,
         notify,
         onIdentified: (room, member) => rememberMember(room, member, env),
         onRoomGone: () => {

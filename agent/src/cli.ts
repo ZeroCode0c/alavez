@@ -39,6 +39,14 @@ export interface WatchArgs {
     withLog: boolean;
     /** Somewhere other than `logPath()`: a scratch file, a tmpfs, a place that gets collected. */
     logFile?: string;
+    /**
+     * Fluency over obedience: nothing moves this player once it is running.
+     *
+     * For the person who would rather sit a third of a second off the room for ever than see
+     * the picture touched once. The room is still obeyed in everything it *says* -- play,
+     * pause, seek, what to play -- and never in what it works out about this player's position.
+     */
+    smooth: boolean;
 }
 
 export type ParsedArgs =
@@ -75,6 +83,7 @@ export function parseCli(argv: string[]): ParsedArgs {
         withMpv: true,
         verbose: false,
         withLog: true,
+        smooth: false,
     };
     for (let i = 1; i < argv.length; i++) {
         const arg = argv[i] as string;
@@ -103,6 +112,9 @@ export function parseCli(argv: string[]): ParsedArgs {
                 break;
             case '--no-log':
                 args.withLog = false;
+                break;
+            case '--smooth':
+                args.smooth = true;
                 break;
             case '--verbose':
             case '-v':

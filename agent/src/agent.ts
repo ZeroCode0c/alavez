@@ -114,6 +114,11 @@ export interface AgentDeps {
     knownMember: string | null;
     baseUrl: string;
     logger: Logger;
+    /**
+     * Fluency over obedience: the gap is measured and reported, and the player is never moved
+     * for it. Everything the room *says* is still obeyed. See `FollowHost.smooth`.
+     */
+    smooth?: boolean;
     /** Shown on the video and on the terminal. */
     notify(text: string, durationMs?: number): void;
     /**
@@ -202,7 +207,15 @@ export class Agent {
             onStopped: () => {
                 void this.deps.player?.unload();
             },
+            smooth: () => this.deps.smooth ?? false,
             onBehind: ms => this.noteBehind(ms),
+            onMoved: (fromMs, toMs, why) => {
+                this.deps.logger.debug(
+                    `the player was moved ${Math.round(toMs - fromMs) > 0 ? '+' : ''}` +
+                        `${Math.round(toMs - fromMs)} ms (${why}): ` +
+                        `${(fromMs / 1000).toFixed(2)}s -> ${(toMs / 1000).toFixed(2)}s`,
+                );
+            },
             onCorrection: what => this.deps.logger.debug('correction', what),
             onResync: stepMs => this.noteResync(stepMs),
         };
@@ -485,6 +498,15 @@ export class Agent {
 
     private async act(frame: Extract<ServerFrame, { Type: 'Act' }>): Promise<void> {
         const command = frame.Data;
+        // Every command the room gives, written down as it arrives. Four of the five can move
+        // the picture, and a log that showed a player jumping with nothing beside it to say who
+        // had asked for the jump was a log that could not answer the only question about one.
+        this.deps.logger.debug(
+            `the room says ${command.Command}` +
+                (command.Command === 'Stop'
+                    ? ''
+                    : ` at ${(command.Position / TICKS_PER_MS / 1000).toFixed(2)}s of ${this.titleOf(command.Entry)}`),
+        );
         // A command *is* the news that playback changed: there is no separate frame for it, so
         // the local view of what the room is doing is kept from here.
         this.rememberPlayback(command);

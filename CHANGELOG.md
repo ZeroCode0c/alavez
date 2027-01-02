@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **The agent no longer starts twenty-six `ffmpeg` processes at once and then wonders why the
+  film stutters.** Adding a season to a room kicked off one fingerprint per entry immediately, in
+  parallel: a real log shows twenty-six `Extracting the audio fingerprint of …` lines inside forty
+  milliseconds, decoding twenty-six films on the machine that was also playing one of them. No
+  amount of timing work can make a picture smooth while its decoder is starved of cores, and the
+  agent's own loop -- a heartbeat a second, a position four times a second -- was starved with it:
+  the same log reported 819 ms of jitter on a link whose round trip was 176 ms, which is not a
+  network, it is this. Every whole-file decode now goes through one queue, one at a time, in the
+  order it was asked for. Nothing in a room waits on a fingerprint -- an unaligned copy waits as
+  `NeedsAlignment` and says so -- and no disk is faster for being asked twenty-six things at once.
+  Not a pool of two or four: how many cores are free is not knowable from in here, and the one job
+  that must have the machine is the one nobody queued, which is mpv.
+
 ### Added
 
 - **`--smooth`: fluency over being in step, for the person in front of the screen.** Nothing

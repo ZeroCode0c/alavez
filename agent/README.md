@@ -7,7 +7,8 @@ What it owns:
 - the files you pick, and their **paths** — it opens your desktop's own file dialog, either
   because somebody pressed a key here or because the room sent `Pick`
 - the quick hash (SPQH1) of each file, so identical copies match without any audio work
-- the SPFP1 feature track of an entry it contributes, so other members can align against it
+- the SPFP1 feature track of an entry it contributes, so other members can align against it —
+  extracted **one at a time**, because the machine it decodes on is the machine mpv is playing on
 - the representative frame, extracted with `ffmpeg`
 - the `mpv` process, driven over its IPC socket, and the room's clock
 

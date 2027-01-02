@@ -12,6 +12,7 @@ import { RoomClock } from './clock.ts';
 import type { Connection } from './connection.ts';
 import { Follower, type FollowHost } from './follow.ts';
 import { FRAME_RATE, Spfp1Stream } from './features/spfp1.ts';
+import { oneAtATime, type Queue } from './queue.ts';
 import { t } from './i18n.ts';
 import type { Logger } from './log.ts';
 import { decodeWindow, extractFeatureTrack, toolsFrom, type FfmpegTools } from './media/ffmpeg.ts';
@@ -274,6 +275,26 @@ export class Agent {
     }
 
     private wasLeading = false;
+
+    /**
+     * The queue that keeps this agent from competing with its own player for the machine.
+     *
+     * Adding a season to a room used to start **one `ffmpeg` per entry, all at once**: twenty-six
+     * processes decoding twenty-six films while mpv, on the same machine, tried to play one of
+     * them. A log of that reads as twenty-six `Extracting the audio fingerprint of …` lines
+     * inside forty milliseconds, and what it looks like on screen is a film that will not run
+     * smoothly however well the room is keeping time -- the decoder is starved of the cores it
+     * needs, frames arrive late, and the agent's own timing loop, which has to answer a heartbeat
+     * once a second and read a position four times a second, is starved with it. (The same log
+     * reported 819 ms of jitter on a link whose round trip was 176 ms: that is not the network,
+     * that is this.)
+     *
+     * Fingerprints are not urgent. Nothing in a room waits on one except the alignment of a copy
+     * somebody may not play for an hour, and one at a time is as fast as a disk wants to be asked
+     * anyway. So every whole-file decode goes through here, in the order it was asked for, one at
+     * a time -- and a film plays while they happen rather than in spite of them.
+     */
+    private readonly queueDecode: Queue = oneAtATime();
 
     private myInfo() {
         return this.snapshot?.Members.find(m => m.Id === this.me) ?? null;
@@ -921,9 +942,13 @@ export class Agent {
         if (!file || !target) return;
 
         this.uploadingTrack.add(entry.Id);
-        this.deps.notify(t('agent.trackUploading', { title: entry.Title }), 4000);
         try {
-            const features = await extractFeatureTrack(file.path, { tools: this.tools });
+            const features = await this.queueDecode(async () => {
+                // Said here and not above: with a season in the playlist, what is wanted is a
+                // line per fingerprint as it is taken, not twenty-six at once and then silence.
+                this.deps.notify(t('agent.trackUploading', { title: entry.Title }), 4000);
+                return extractFeatureTrack(file.path, { tools: this.tools });
+            });
             await uploadFeatureTrack(target, entry.Id, features, this.deps.fetchImpl ?? fetch);
             this.uploadedTrack.add(entry.Id);
             this.deps.notify(
@@ -992,7 +1017,9 @@ export class Agent {
             const attempt = this.sampleAttempts.get(entryId) ?? 0;
             this.sampleAttempts.set(entryId, attempt + 1);
             const start = this.sampleStart(file, attempt);
-            const pcm = await decodeWindow(file.path, start, SAMPLE_SECONDS + 0.5, this.tools);
+            const pcm = await this.queueDecode(() =>
+                decodeWindow(file.path, start, SAMPLE_SECONDS + 0.5, this.tools),
+            );
             if (pcm.length < 8000) throw new Error('less than a second of audio came back');
             const stream = new Spfp1Stream();
             stream.push(pcm);

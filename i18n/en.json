@@ -119,8 +119,6 @@
   "room.memberAbandoned": "Somebody dropped out — they keep their place",
   "room.memberJoined": "Somebody joined the room",
   "room.memberLeft": "Somebody left the room",
-  "room.filmEnded": "That one is over. Press play on the next when you are ready.",
-  "room.playlistEnded": "That was the last one in the playlist.",
   "room.memberReturned": "Somebody is back",
   "room.members": {
     "one": "{count} in the room",

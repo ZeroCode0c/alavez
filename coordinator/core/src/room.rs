@@ -823,60 +823,6 @@ impl Room {
         effects
     }
 
-    /// Stops when what is playing has run to its end.
-    ///
-    /// Nothing else notices. A player that reaches the last frame says it is no longer
-    /// playing, and to the election that is indistinguishable from a player that broke: three
-    /// seconds later the leader is failed over as `Stalled`, and the member who replaces it is
-    /// at the end of *its* copy too, so the room spends the credits changing leader every
-    /// three seconds until nobody is left to try. The position, meanwhile, goes on being
-    /// extrapolated past the end of the film, because it is derived from a start point and
-    /// nothing was ever going to stop it.
-    ///
-    /// So the room stops itself. Not the next entry -- a playlist does not play itself here,
-    /// and somebody presses the next one when they are ready -- just the end of this one,
-    /// said out loud, once.
-    ///
-    /// The duration is the content reference's, which is the timeline the position is already
-    /// on, so this is one comparison and no new state. An entry whose duration is not known
-    /// yet (zero) is left alone: a room that stopped the instant it started would be worse
-    /// than one that runs long.
-    fn finish_if_over(&mut self, now: Instant) -> Vec<Effect> {
-        let Playback::Playing { entry, .. } = &self.playback else {
-            return Vec::new();
-        };
-        let entry = entry.clone();
-        let Some(duration) = self
-            .playlist
-            .iter()
-            .find(|e| e.id == entry)
-            .map(|e| e.duration)
-            .filter(|d| d.0 > 0)
-        else {
-            return Vec::new();
-        };
-        let Some(position) = self.playback.position(now) else {
-            return Vec::new();
-        };
-        if position < duration {
-            return Vec::new();
-        }
-
-        // Which it was matters, because "that one is over" and "all of them are over" are
-        // different news and the room looks identical either way: idle, with a playlist.
-        let last = self.playlist.last().is_some_and(|e| e.id == entry);
-        let mut effects = self.stop(now);
-        effects.push(self.narrate_now(
-            if last {
-                "room.playlistEnded"
-            } else {
-                "room.filmEnded"
-            },
-            now,
-        ));
-        effects
-    }
-
     /// Records that a member is or is not filling its buffer.
     ///
     /// A buffering member makes the room wait, but only up to [`MAX_WAIT`].
@@ -1129,23 +1075,11 @@ impl Room {
     /// catalogue lookup on; `about` is the only slot their text has for a person. Keeping the
     /// two apart is what stops anybody typing `room.memberLeft` into the chat and having the
     /// room appear to say it.
-    /// The same, said out loud rather than only kept.
     ///
-    /// [`Self::narrate`] puts a line in the history and leaves it to the next snapshot to
-    /// carry it, which is fine for news that keeps. The end of a film is not that: it is the
-    /// answer to "why did the picture stop", and an answer that arrives at the next snapshot
-    /// is an answer nobody connects to the question.
-    fn narrate_now(&mut self, key: &str, now: Instant) -> Effect {
-        let line = ChatLine {
-            from: None,
-            text: key.to_string(),
-            about: None,
-            at: self.wire(now),
-        };
-        self.push_chat(line.clone());
-        Effect::Broadcast(Box::new(ServerFrame::Said { line }))
-    }
-
+    /// It goes in the history, and the next snapshot carries it. There used to be a second one
+    /// that broadcast the line at once, for the end of a film -- the answer to "why did the
+    /// picture stop" being no use if it arrives five seconds after the question. The room does
+    /// not answer that question any more, because it no longer stops the picture.
     fn narrate(&mut self, key: &str, about: Option<MemberId>, now: Instant) {
         let line = ChatLine {
             from: None,
@@ -1319,9 +1253,6 @@ impl Room {
             ))));
         }
 
-        // What ran to its end is over, and a room that does not notice is a room that breaks.
-        effects.extend(self.finish_if_over(now));
-
         effects.extend(self.expire_alignments(now));
         effects.extend(self.start_pending_alignments(now));
         effects.extend(self.settle(now));
@@ -1357,7 +1288,7 @@ impl Room {
     /// metrics, or the room changing entry.
     fn settle(&mut self, now: Instant) -> Vec<Effect> {
         let candidates = self.candidates();
-        let playing = self.playback.playing();
+        let playing = self.playing_for_the_election(now);
         let Some(change) = self.election.evaluate(&candidates, playing, now) else {
             return Vec::new();
         };
@@ -1366,6 +1297,44 @@ impl Room {
             self.election.epoch(),
             self.wire(now),
         )))]
+    }
+
+    /// Whether the election should hold anybody to a clock, which is not quite "is it playing".
+    ///
+    /// A player that reaches the last frame says it is no longer playing, and to the election
+    /// that used to be indistinguishable from a player that broke: past `STALL_TIMEOUT` the
+    /// leader is failed over as `Stalled`, and whoever replaces it is at the end of *its* copy
+    /// too, so the room spends the credits changing leader every three seconds until nobody is
+    /// left to try.
+    ///
+    /// The room used to answer that by stopping itself the moment the position passed the
+    /// duration. It is not the room's business to decide a film is over -- nothing here plays
+    /// the next one, so the only thing that judgement ever bought was this -- and deciding it
+    /// by arithmetic made the room hostage to the position: one seek past the end, from any
+    /// player that reported one, and the room announced an ending in the first minute. That is
+    /// what it did, in a log, four times in thirty seconds.
+    ///
+    /// So the position runs on past the end, as a position derived from a start point will, and
+    /// nobody is called broken for having finished. The duration is the content reference's,
+    /// which is the timeline the position is already on; an entry whose duration is not known
+    /// yet (zero) is nobody's excuse.
+    fn playing_for_the_election(&self, now: Instant) -> Playing {
+        let playing = self.playback.playing();
+        if matches!(playing, Playing::No) {
+            return playing;
+        }
+        let Playback::Playing { entry, .. } = &self.playback else {
+            return playing;
+        };
+        let past_the_end = self
+            .playlist
+            .iter()
+            .find(|e| &e.id == entry)
+            .map(|e| e.duration)
+            .filter(|d| d.0 > 0)
+            .zip(self.playback.position(now))
+            .is_some_and(|(duration, position)| position >= duration);
+        if past_the_end { Playing::No } else { playing }
     }
 
     fn announce(change: &LeaderChange, epoch: proto::ids::Epoch, at: WireTime) -> ServerFrame {

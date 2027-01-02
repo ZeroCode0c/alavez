@@ -119,8 +119,6 @@
   "room.memberAbandoned": "Alguien se ha quedado sin conexión — mantiene su sitio",
   "room.memberJoined": "Alguien ha entrado en la sala",
   "room.memberLeft": "Alguien ha salido de la sala",
-  "room.filmEnded": "Esa se acabó. Dadle al play a la siguiente cuando queráis.",
-  "room.playlistEnded": "Esa era la última de la playlist.",
   "room.memberReturned": "Alguien ha vuelto",
   "room.members": {
     "one": "{count} en la sala",

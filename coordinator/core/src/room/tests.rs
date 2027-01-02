@@ -1525,10 +1525,12 @@ fn giving_up_on_a_copy_is_said_to_its_owner_too() {
 // ---- the end of a film ---------------------------------------------------------------
 
 #[test]
-fn a_film_that_runs_out_stops_the_room() {
-    // What used to happen instead: nothing. The position went on being extrapolated past the
-    // last frame, and every player in the room reported that it was no longer playing -- which
-    // to the election is exactly what a broken leader looks like.
+fn a_film_that_runs_out_is_not_stopped_by_the_room() {
+    // The room does not decide that a film is over. Nothing here plays the next one, so that
+    // judgement was only ever worth what it cost the election -- see
+    // `the_leader_is_not_blamed_for_a_film_ending`, which is now kept another way -- and it was
+    // bought with a rule that made the room hostage to the position: one seek past the end and
+    // the room announced an ending in the first minute of the film, over and over.
     let now = Instant::now();
     let mut room = populated(2, now);
     room.add_entries(
@@ -1541,35 +1543,34 @@ fn a_film_that_runs_out_stops_the_room() {
     );
     room.play(&entry_id(1), ContentTicks(0), now);
 
-    // A second before the end, the room is still watching it.
-    let effects = room.tick(now + Duration::from_secs(59));
-    assert!(
-        !acts(&effects)
-            .iter()
-            .any(|c| matches!(c, proto::frames::Command::Stop)),
-        "the room stopped a film that still had a second left"
-    );
+    for late in [59_u64, 61, 62, 300] {
+        let effects = room.tick(now + Duration::from_secs(late));
+        assert!(
+            !acts(&effects)
+                .iter()
+                .any(|c| matches!(c, proto::frames::Command::Stop)),
+            "the room stopped the film itself, {late}s in"
+        );
+        assert!(
+            !effects.iter().any(|e| matches!(
+                e,
+                Effect::Broadcast(frame)
+                    if matches!(frame.as_ref(), ServerFrame::Said { line } if line.from.is_none())
+            )),
+            "the room announced an ending, {late}s in"
+        );
+    }
+
+    // Still playing, and the position runs on past the end, which is what a position derived
+    // from a start point does. Somebody presses the next one when they are ready.
     assert!(matches!(room.playback(), Playback::Playing { .. }));
-
-    // A second after it, the room has said so, once.
-    let effects = room.tick(now + Duration::from_secs(61));
-    assert_eq!(
-        acts(&effects)
-            .iter()
-            .filter(|c| matches!(c, proto::frames::Command::Stop))
-            .count(),
-        1,
-        "the end of a film is announced exactly once"
-    );
-    assert!(matches!(room.playback(), Playback::Idle));
-
-    // And it does not keep announcing it.
-    let effects = room.tick(now + Duration::from_secs(62));
+    let position = room
+        .playback()
+        .position(now + Duration::from_secs(300))
+        .expect("a playing room has a position");
     assert!(
-        !acts(&effects)
-            .iter()
-            .any(|c| matches!(c, proto::frames::Command::Stop)),
-        "the room went on stopping a film that had already stopped"
+        position > ContentTicks(60 * 1000 * TICKS_PER_MS),
+        "the position stopped at the end of the film: {position:?}"
     );
 }
 
@@ -1578,7 +1579,10 @@ fn the_leader_is_not_blamed_for_a_film_ending() {
     // The bug this exists for: at the end, the leader reports it is not playing, the election
     // calls that `Stalled` three seconds later, and its replacement is at the end of its own
     // copy too -- so the room changes leader every three seconds until it runs out of members.
-    // Stopping at the end is what keeps the election from ever being asked.
+    //
+    // The room used to buy this by stopping itself at the end. It does not any more: it keeps
+    // playing, past the end, and simply does not hold anybody to a clock once the position has
+    // run past the duration. A player that has finished is not a player that broke.
     let now = Instant::now();
     let mut room = populated(3, now);
     room.add_entries(
@@ -1592,9 +1596,13 @@ fn the_leader_is_not_blamed_for_a_film_ending() {
     room.play(&entry_id(1), ContentTicks(0), now);
     room.tick(now + Duration::from_secs(61));
 
-    // Idle, so there is nothing for a liveness timer to be measured against.
-    assert!(matches!(room.playback(), Playback::Idle));
-    assert_eq!(room.playback().playing(), Playing::No);
+    // Still playing -- the room did not stop itself -- and past the end of the only film in it,
+    // which is the whole of what keeps the election quiet now.
+    assert!(matches!(room.playback(), Playback::Playing { .. }));
+    assert_eq!(
+        room.playing_for_the_election(now + Duration::from_secs(61)),
+        Playing::No
+    );
 
     // Well past both STALL_TIMEOUT and HEARTBEAT_TIMEOUT, with nobody reporting anything.
     for extra in [65_u64, 70, 80, 120] {
@@ -1618,7 +1626,8 @@ fn the_leader_is_not_blamed_for_a_film_ending() {
 #[test]
 fn an_entry_whose_length_is_not_known_is_left_alone() {
     // A duration of zero means nobody has measured it yet. Treating that as "already over"
-    // would stop the room the instant it started, which is worse than running long.
+    // would hand the election a room that is playing and a leader nobody may be held to, from
+    // the first second, for every entry whose length has not been read off a file yet.
     let now = Instant::now();
     let mut room = populated(2, now);
     room.add_entries(
@@ -1631,14 +1640,15 @@ fn an_entry_whose_length_is_not_known_is_left_alone() {
     );
     room.play(&entry_id(1), ContentTicks(0), now);
 
-    let effects = room.tick(now + Duration::from_secs(5));
+    room.tick(now + Duration::from_secs(5));
+    assert!(matches!(room.playback(), Playback::Playing { .. }));
     assert!(
-        !acts(&effects)
-            .iter()
-            .any(|c| matches!(c, proto::frames::Command::Stop)),
+        matches!(
+            room.playing_for_the_election(now + Duration::from_secs(5)),
+            Playing::Since(_)
+        ),
         "an entry with no measured duration was treated as already finished"
     );
-    assert!(matches!(room.playback(), Playback::Playing { .. }));
 }
 
 // ---- pointing at your own copy of an entry ------------------------------------------
@@ -1714,53 +1724,5 @@ fn an_agent_speaks_only_to_its_own_member() {
     assert!(
         room.notice(&member(9), "hello".to_string()).is_empty(),
         "a notice from somebody who is not in the room was relayed"
-    );
-}
-
-#[test]
-fn the_room_says_which_kind_of_ending_it_was() {
-    // Idle with a playlist looks the same whether one film ended or the last one did, and the
-    // picture stopping without a word is the kind of silence a person reads as a fault.
-    let now = Instant::now();
-    let mut room = populated(2, now);
-    room.add_entries(
-        &member(1),
-        vec![
-            (entry_id(1), film("Una", "aaaa0000bbbb1111", "/f/a.mkv", 60)),
-            (
-                entry_id(2),
-                film("Otra", "cccc2222dddd3333", "/f/b.mkv", 60),
-            ),
-        ],
-        now,
-    );
-
-    let said = |effects: &[Effect]| -> Vec<String> {
-        effects
-            .iter()
-            .filter_map(|e| match e {
-                Effect::Broadcast(frame) => match frame.as_ref() {
-                    ServerFrame::Said { line } if line.from.is_none() => Some(line.text.clone()),
-                    _ => None,
-                },
-                _ => None,
-            })
-            .collect()
-    };
-
-    room.play(&entry_id(1), ContentTicks(0), now);
-    let first = room.tick(now + Duration::from_secs(61));
-    assert_eq!(
-        said(&first),
-        vec!["room.filmEnded".to_string()],
-        "the first of two endings was announced as the last"
-    );
-
-    room.play(&entry_id(2), ContentTicks(0), now + Duration::from_secs(70));
-    let second = room.tick(now + Duration::from_secs(132));
-    assert_eq!(
-        said(&second),
-        vec!["room.playlistEnded".to_string()],
-        "the last ending was announced as an ordinary one"
     );
 }

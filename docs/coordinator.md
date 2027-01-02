@@ -579,7 +579,11 @@ deterministic simulation over a fake clock:
     start point, and every player reports that it has stopped — which `Stalled` cannot tell
     apart from a leader that broke. The end of a film failed the leader over every three
     seconds until the room ran out of members. So once the position has run past the entry's
-    duration the election is told the room is not playing, which is all that was ever needed.
+    duration the election is told the room is playing *past the end*, which suspends the stall
+    check and nothing else: a leader that has stopped answering altogether is a fault wherever
+    the room is in the film. That distinction earns its keep, because the duration is whatever
+    the member who added the entry measured and is never revised — a file that under-reports
+    its own length spends its real last minutes in this state.
     The room does **not** stop itself, announce an ending, or start the next entry: deciding a
     film is over is not the room's to do, nothing here plays the next one, and a room that
     decides it by arithmetic is a room one bad seek can end in its first minute.

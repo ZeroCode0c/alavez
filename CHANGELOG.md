@@ -18,9 +18,13 @@ All notable changes to this project are documented here. The format follows
   episode restarted, jumped to 21 minutes in, and declared over, four times in thirty seconds.
   Nothing here plays the next entry, so the announcement was not even load-bearing. What keeps
   the election quiet now is the one sentence that was wanted all along: **a player that has
-  reached the end of the film is not a player that broke**, so once the position has run past
-  the duration nobody is held to a clock. The position runs on past the end, as a position
-  derived from a start point does, and somebody presses the next one when they are ready.
+  reached the end of the film is not a player that broke.** Past the duration the stall check
+  is suspended and nothing else is -- a leader that has stopped answering altogether is a fault
+  wherever the room is in the film, and that distinction earns its keep, because the duration
+  is whatever the member who added the entry measured and is never revised, so a file that
+  under-reports its own length spends its real last minutes in exactly this state. The position
+  runs on past the end, as a position derived from a start point does, and somebody presses the
+  next one when they are ready.
   `room.filmEnded` and `room.playlistEnded` are gone from both catalogues.
 
 ### Fixed

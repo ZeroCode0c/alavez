@@ -940,7 +940,9 @@ impl Room {
                 }),
             )];
         }
-        let playing = self.playback.playing();
+        // The same notion of "playing" the election is judged by everywhere else: a member at
+        // the last frame must not start a stall counter that the next film then inherits.
+        let playing = self.playing_for_the_election(now);
         self.election
             .record_heartbeat(who, reading.is_playing, playing, now);
 
@@ -1315,17 +1317,20 @@ impl Room {
     /// what it did, in a log, four times in thirty seconds.
     ///
     /// So the position runs on past the end, as a position derived from a start point will, and
-    /// nobody is called broken for having finished. The duration is the content reference's,
-    /// which is the timeline the position is already on; an entry whose duration is not known
-    /// yet (zero) is nobody's excuse.
+    /// nobody is called broken for having finished -- see [`Playing::PastTheEnd`], which
+    /// suspends that one check and no other, because a leader that has stopped answering
+    /// altogether is a fault wherever the room is in the film.
+    ///
+    /// The duration is the content reference's, which is the timeline the position is already
+    /// on, and it is whatever the member who added the entry measured: it is never revised, so
+    /// a file that under-reports its own length reaches this state before its real last frame.
+    /// An entry whose duration is not known yet (zero) is nobody's excuse.
     fn playing_for_the_election(&self, now: Instant) -> Playing {
         let playing = self.playback.playing();
-        if matches!(playing, Playing::No) {
-            return playing;
-        }
-        let Playback::Playing { entry, .. } = &self.playback else {
+        let Playback::Playing { entry, since, .. } = &self.playback else {
             return playing;
         };
+        let since = *since;
         let past_the_end = self
             .playlist
             .iter()
@@ -1334,7 +1339,11 @@ impl Room {
             .filter(|d| d.0 > 0)
             .zip(self.playback.position(now))
             .is_some_and(|(duration, position)| position >= duration);
-        if past_the_end { Playing::No } else { playing }
+        if past_the_end {
+            Playing::PastTheEnd(since)
+        } else {
+            playing
+        }
     }
 
     fn announce(change: &LeaderChange, epoch: proto::ids::Epoch, at: WireTime) -> ServerFrame {

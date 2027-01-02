@@ -73,6 +73,20 @@ pub enum Playing {
     No,
     /// The room started playing at this moment.
     Since(Instant),
+    /// Playing, since this moment, but past the end of what is playing.
+    ///
+    /// Two different things look alike from in here and only one of them is a fault. A player
+    /// that has reached the last frame says it is no longer playing, which is not a player
+    /// that broke -- it is a player that finished, and failing the leader over for it costs
+    /// the room a leader every three seconds through the credits. A player that has *stopped
+    /// answering* is a fault wherever the room happens to be in the film.
+    ///
+    /// So this suspends exactly one check, the stall, and leaves the heartbeat alone. Which
+    /// matters more than the end of a film: the room's idea of how long an entry is comes from
+    /// whoever added it and is never revised, so an entry whose file under-reports its own
+    /// length spends its real last minutes in this state. That is no reason to stop noticing
+    /// that somebody's agent died.
+    PastTheEnd(Instant),
 }
 
 impl Playing {
@@ -80,7 +94,7 @@ impl Playing {
     #[must_use]
     pub fn since(self) -> Option<Instant> {
         match self {
-            Self::Since(at) => Some(at),
+            Self::Since(at) | Self::PastTheEnd(at) => Some(at),
             Self::No => None,
         }
     }
@@ -257,17 +271,22 @@ impl Election {
             return self.change(next, LeaderChangeReason::Ineligible, now);
         }
 
+        // Silence is a fault wherever the room is in the film, the end included.
+        if playing.since().is_some()
+            && now.duration_since(leader.liveness_base(playing)) > HEARTBEAT_TIMEOUT
+        {
+            return self.failover(candidates, LeaderChangeReason::HeartbeatTimeout, now);
+        }
+
         if matches!(playing, Playing::Since(_)) {
-            if now.duration_since(leader.liveness_base(playing)) > HEARTBEAT_TIMEOUT {
-                return self.failover(candidates, LeaderChangeReason::HeartbeatTimeout, now);
-            }
             if let Some(since) = leader.not_playing_since
                 && now.duration_since(since) > STALL_TIMEOUT
             {
                 return self.failover(candidates, LeaderChangeReason::Stalled, now);
             }
         } else if let Some(l) = self.leader.as_mut() {
-            // Nothing is playing, so there is nothing to be stalled out of.
+            // Nothing is playing, or it has run out: either way there is nothing to be stalled
+            // out of, and a counter left running would fire on the next film.
             l.not_playing_since = None;
         }
 

@@ -1594,20 +1594,9 @@ fn the_leader_is_not_blamed_for_a_film_ending() {
         now,
     );
     room.play(&entry_id(1), ContentTicks(0), now);
-    room.tick(now + Duration::from_secs(61));
 
-    // Still playing -- the room did not stop itself -- and past the end of the only film in it,
-    // which is the whole of what keeps the election quiet now.
-    assert!(matches!(room.playback(), Playback::Playing { .. }));
-    assert_eq!(
-        room.playing_for_the_election(now + Duration::from_secs(61)),
-        Playing::No
-    );
-
-    // Well past both STALL_TIMEOUT and HEARTBEAT_TIMEOUT, with nobody reporting anything.
-    for extra in [65_u64, 70, 80, 120] {
-        let effects = room.tick(now + Duration::from_secs(extra));
-        let changes = effects
+    let changes = |effects: &[Effect]| -> usize {
+        effects
             .iter()
             .filter(|e| {
                 matches!(
@@ -1615,12 +1604,65 @@ fn the_leader_is_not_blamed_for_a_film_ending() {
                     Effect::Broadcast(frame) if matches!(frame.as_ref(), ServerFrame::LeaderChanged { .. })
                 )
             })
-            .count();
+            .count()
+    };
+    // Everybody answering every second, as an agent does. `HEARTBEAT_TIMEOUT` is 2.5 s, so a
+    // test that skips from the start to the end is testing silence and not the end of a film.
+    let beat = |room: &mut Room, at_now: Instant, playing: bool| -> usize {
+        let at = room.wire(at_now);
+        let epoch = room.snapshot(at_now).leader.expect("a leader").epoch;
+        let mut replacements = 0;
+        for who in 1..=3 {
+            let effects = room.heartbeat(
+                &member(who),
+                epoch,
+                &Reading {
+                    entry: entry_id(1),
+                    position: ContentTicks(60 * 1000 * TICKS_PER_MS),
+                    at,
+                    is_playing: playing,
+                },
+                at_now,
+            );
+            replacements += changes(&effects);
+        }
+        replacements + changes(&room.tick(at_now))
+    };
+
+    // The film itself, watched through to the last frame.
+    for second in 1..=59_u64 {
+        let at_now = now + Duration::from_secs(second);
         assert_eq!(
-            changes, 0,
-            "the room changed leader {extra}s in, with nothing playing"
+            beat(&mut room, at_now, true),
+            0,
+            "leader changed at {second}s"
         );
     }
+
+    // Past the end the room keeps playing -- it does not stop itself -- and everybody reports
+    // what a player at the last frame reports: still here, still answering, no longer playing.
+    assert!(matches!(room.playback(), Playback::Playing { .. }));
+    assert!(matches!(
+        room.playing_for_the_election(now + Duration::from_secs(61)),
+        Playing::PastTheEnd(_)
+    ));
+    for second in 61..=120_u64 {
+        let at_now = now + Duration::from_secs(second);
+        assert_eq!(
+            beat(&mut room, at_now, false),
+            0,
+            "the leader was replaced for having finished, {second}s in"
+        );
+    }
+
+    // What has *not* been given up: silence. An agent that stops answering is gone, and the
+    // end of a film is no excuse for not noticing.
+    let quiet = now + Duration::from_secs(300);
+    assert_eq!(
+        changes(&room.tick(quiet)),
+        1,
+        "a leader that stopped answering altogether was left in place past the end"
+    );
 }
 
 #[test]

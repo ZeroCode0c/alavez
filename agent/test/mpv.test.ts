@@ -73,6 +73,18 @@ test('the base arguments put the person’s own last, so theirs win', () => {
     assert.ok(args.includes('--input-ipc-server=/tmp/alavez.sock'));
 });
 
+test('mpv is not allowed to decide where the film starts, or to remember', () => {
+    // The person's own mpv.conf is read, and plenty of them resume. A restored position
+    // overrides the --start the agent sets, and the agent then reports the jump to the room as
+    // a seek somebody made -- so one person's place in a film from last week moves everybody.
+    const args = mpvArgs('/tmp/alavez.sock', []);
+    assert.ok(args.includes('--no-resume-playback'), 'where this player is, is the room’s to say');
+    assert.ok(args.includes('--no-save-position-on-quit'), 'and is not this person’s to keep');
+    // Still theirs to override, like every other default here.
+    const mine = mpvArgs('/tmp/alavez.sock', ['--resume-playback=yes']);
+    assert.ok(mine.indexOf('--no-resume-playback') < mine.indexOf('--resume-playback=yes'));
+});
+
 test('an mpv socket the person asked for is the one talked on', () => {
     assert.equal(userIpcSocket(['--input-ipc-server=/tmp/theirs.sock']), '/tmp/theirs.sock');
     assert.equal(userIpcSocket(['--input-ipc-server', '/tmp/theirs.sock']), '/tmp/theirs.sock');

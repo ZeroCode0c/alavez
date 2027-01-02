@@ -53,6 +53,14 @@ export function userIpcSocket(userArgs: string[]): string | null {
  * `--idle` because the room may not be playing anything yet; `--keep-open` because the end of
  * a file is not the end of the room; `--af=scaletempo2` because drift is corrected by nudging
  * the speed and nobody wants to hear that.
+ *
+ * `--no-resume-playback` and `--no-save-position-on-quit` because **where this player is, is
+ * the room's to say.** mpv reads the person's own `mpv.conf`, and plenty of them turn resuming
+ * on; a saved position then overrides the `--start` the agent sets, so a file opens where one
+ * person stopped watching it last week. That is not a private mistake: the agent forwards a
+ * seek it did not make to the room as a seek somebody made, and everybody is dragged there.
+ * Saving is off for the same reason in reverse -- a film the room chose is not this person's
+ * place in it, and a watch-later file written here is what feeds the next one back in.
  */
 export function mpvArgs(socketPath: string, userArgs: string[], title = 'alavez'): string[] {
     return [
@@ -62,6 +70,8 @@ export function mpvArgs(socketPath: string, userArgs: string[], title = 'alavez'
         '--af=scaletempo2',
         '--force-window=yes',
         '--hr-seek=yes',
+        '--no-resume-playback',
+        '--no-save-position-on-quit',
         `--title=${title}`,
         ...userArgs,
     ];

@@ -754,10 +754,17 @@ export class Agent {
                 const entry = this.follower.entry;
                 if (!entry) return;
                 const map = this.mapFor(entry);
-                this.deps.connection.send({
-                    Type: 'Seek',
-                    Data: { Position: contentTicks(Math.round(action.position * map.Scale) + map.Offset) },
-                });
+                const position = contentTicks(Math.round(action.position * map.Scale) + map.Offset);
+                // This is the only frame in the whole program that can move the room's picture
+                // without anybody in the room asking, and it is sent because a player did
+                // something the agent did not ask it to. When it is wrong -- a restored
+                // position, a seek of the agent's own that was not recognised as one -- the
+                // room jumps and the log has to be able to say that this is where it came from.
+                this.deps.logger.debug(
+                    `mpv was moved from outside to ${(position / TICKS_PER_MS / 1000).toFixed(2)}s ` +
+                        `of ${this.titleOf(entry)}; telling the room, which will move everybody`,
+                );
+                this.deps.connection.send({ Type: 'Seek', Data: { Position: position } });
             }
         }
     }

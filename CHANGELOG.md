@@ -6,8 +6,36 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Removed
+
+- **The room no longer decides that a film is over.** It stopped itself and said so when the
+  position passed the entry's duration. The only thing that judgement ever bought was keeping
+  the election quiet -- a player at the last frame reports that it is not playing, which
+  `Stalled` cannot tell apart from a player that broke, and the end of a film used to fail the
+  leader over every three seconds until the room ran out of members -- and deciding it by
+  arithmetic made the room hostage to the position. One seek past the end, from any player that
+  reported one, and the room announced an ending in the first minute: a log shows a 24-minute
+  episode restarted, jumped to 21 minutes in, and declared over, four times in thirty seconds.
+  Nothing here plays the next entry, so the announcement was not even load-bearing. What keeps
+  the election quiet now is the one sentence that was wanted all along: **a player that has
+  reached the end of the film is not a player that broke**, so once the position has run past
+  the duration nobody is held to a clock. The position runs on past the end, as a position
+  derived from a start point does, and somebody presses the next one when they are ready.
+  `room.filmEnded` and `room.playlistEnded` are gone from both catalogues.
+
 ### Fixed
 
+- **mpv is no longer allowed to decide where a film starts.** The agent reads the person's own
+  `mpv.conf`, and plenty of them turn resuming on; a saved watch-later position then overrides
+  the `--start` the agent sets, so a file opens where somebody stopped watching it last week.
+  That is not a private mistake: the agent forwards a seek it did not make to the room as a
+  seek somebody made, and everybody is dragged there -- and with the file saved again on the
+  way out, the next start feeds it back in. `--no-resume-playback` and
+  `--no-save-position-on-quit`, both still overridable by arguments of your own, because where
+  this player is, is the room's to say.
+- **The one frame that can move everybody now says so in the log.** A seek the agent did not
+  ask for is the only thing in the program that moves the room's picture without anybody in the
+  room asking, and it went out silently.
 - **The five-second snapshot no longer drags every picture in the room backwards.** The
   coordinator tells everybody the whole room every five seconds, and the agent read the playback
   in that snapshot as the command that would have produced it -- which is right for somebody who
